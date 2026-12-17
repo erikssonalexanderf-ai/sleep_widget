@@ -48,6 +48,15 @@ h1 .tag{font-size:12px;vertical-align:middle;margin-left:10px;padding:4px 9px}
 #tools select{font-size:13px;min-height:33px;padding:5px 9px}
 .content{display:grid;grid-template-columns:minmax(0,1fr) clamp(254px,21vw,307px)}
 .figure{min-width:0;display:flex;flex-direction:column;background:radial-gradient(ellipse at 48% 54%,#1c2544 0%,#12182c 60%,#111627 93%)}
+#extremes{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:15px 19px 0}
+#extremes button{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;text-align:left;gap:6px 12px;padding:9px 13px;border-color:#313a56;background:#1c233a}
+#extremes button:hover{background:#262f4a}
+#extremes button[aria-pressed=true]{border-color:#aba2ff;background:#292a4c}
+#extremes strong{font-size:17px;font-weight:600;letter-spacing:-.4px}
+#extremes small{display:block;font-size:12px;color:#b6c1dc}
+#extremes b{font-weight:600;font-size:12px;color:#93defb}
+#extremes button+button b{color:#d5afff}
+#sort{color:#d3ccff;border-color:#514b73}
 #legend{display:flex;gap:8px 17px;flex-wrap:wrap;align-items:center;min-height:44px;padding:16px 22px 4px;font-size:12px;color:#d3ddf3}
 .swatch{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:7px;vertical-align:1px}
 .plot{position:relative;min-height:clamp(320px,44vh,540px);flex:1}
@@ -120,6 +129,9 @@ dialog button{float:right}
   .hrv{padding-left:11px}
 }
 @media(max-width:600px){
+  #extremes{gap:7px;padding:12px 12px 0}
+  #extremes button{display:block;padding:8px 10px}
+  #extremes strong{display:block;margin-top:3px}
   .layout{padding-top:15px}
   .brand{font-size:19px;gap:6px}
   .brand img{width:30px;height:30px}

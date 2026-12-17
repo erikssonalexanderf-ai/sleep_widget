@@ -8,11 +8,11 @@
   <meta name="referrer" content="no-referrer">
   <title>Sleep Atlas</title>
   <link rel="icon" href="moon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="atlas.css">
-  <script defer src="data.js"></script>
+  <link rel="stylesheet" href="atlas.css?v=2">
+  <script defer src="data.js?v=2"></script>
   <script defer src="charts.js"></script>
-  <script defer src="landscape.js"></script>
-  <script defer src="atlas.js"></script>
+  <script defer src="landscape.js?v=2"></script>
+  <script defer src="atlas.js?v=2"></script>
 </head>
 <body>
   <header>
@@ -38,6 +38,7 @@
             <option value="30">1 month</option><option value="56">8 weeks</option>
             <option value="90">3 months</option><option value="180">6 months</option>
             <option value="365">1 year</option>
+            <option value="all">All history</option>
           </select>
           <button id="forward" class="icon" data-icon="right" aria-label="Later period" title="Later period"></button>
           <button id="latest" hidden>Latest</button>
@@ -51,6 +52,7 @@
         </div>
         <div class="content">
           <section class="figure">
+            <div id="extremes" hidden></div>
             <div id="legend"></div>
             <div class="plot">
               <canvas id="graph" tabindex="0" aria-label="Interactive sleep graph"></canvas>
@@ -80,7 +82,7 @@
   </div>
   <dialog id="instructions">
     <h2>Update all sleep charts</h2>
-    <p>On your PC, open Control Center → Health → <strong>Update sleep charts</strong>. This gets new nights from Garmin and publishes the last year of sleep measurements to this public site.</p>
+    <p>On your PC, open Control Center → Health → <strong>Update sleep charts</strong>. This gets new nights from Garmin and publishes all recorded sleep history to this public site.</p>
     <p>After GitHub Pages finishes publishing, use the refresh icon at the top of this page to load the new data. The date shows the latest recorded night.</p>
     <form method="dialog"><button>Got it</button></form>
   </dialog>

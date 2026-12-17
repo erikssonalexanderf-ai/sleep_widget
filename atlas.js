@@ -42,8 +42,41 @@ $("mobileView").onchange=e=>location.hash=e.target.value;
 const tidy=items=>items.map(r=>({...r,day:dayNumber(r.date)})).filter(r=>valid(r.day)&&r.sleep>0).sort((a,b)=>a.day-b.day);
 let all=tidy(window.sleepNights||[]);
 const graph=$("graph");
-const state={key:"landscape",mode:"stages",rows:[],focus:null,other:null,count:56,start:0};
+const state={key:"landscape",mode:"stages",order:"date",rows:[],focus:null,other:null,count:56,start:0};
+const orderOptions=[["date","Date order"],["short","Shortest first"],["long","Longest first"]];
+const byDuration=(a,b)=>a.sleep-b.sleep||a.day-b.day;
+function orderLandscape(){
+  if(state.key!=="landscape")return;
+  const rows=state.rows;
+  if(state.order==="date")rows.sort((a,b)=>a.day-b.day);
+  else rows.sort(state.order==="short"?byDuration:(a,b)=>b.sleep-a.sleep||a.day-b.day);
+  state.focus=state.order==="date"?rows.at(-1):rows[0];
+  const sorted=rows.slice().sort(byDuration);
+  state.shortest=sorted[0];
+  state.longest=sorted.find(r=>r.sleep===sorted.at(-1).sleep);
+}
+function showExtremes(){
+  const block=$("extremes");
+  block.hidden=state.key!=="landscape"||!state.rows.length;
+  if(block.hidden)return;
+  block.innerHTML=["shortest","longest"].map((field,i)=>{
+    const r=state[field];
+    return '<button type="button" aria-pressed="'+(state.focus===r)+'" title="Select this night"><span><b>'+
+      (i?"Longest":"Shortest")+'</b><small>'+dateLabel(r.day,"long")+'</small></span><strong>'+duration(r.sleep)+'</strong></button>';
+  }).join("");
+  [...block.children].forEach((btn,i)=>btn.onclick=()=>{
+    state.focus=i?state.longest:state.shortest;render();block.children[i].focus();
+  });
+}
 let kit,offset=0,periodChosen=false,compareFrom=null;
+const params=new URLSearchParams(location.search);
+if(orderOptions.some(([id])=>id===params.get("sort")))state.order=params.get("sort");
+if([...$("range").options].some(o=>o.value===params.get("range"))){
+  $("range").value=params.get("range");
+  periodChosen=true;
+  const n=Number(params.get("offset"));
+  if(Number.isSafeInteger(n)&&n>0)offset=n;
+}
 const lastDay=()=>all.at(-1).day;
 const hint=(k)=>({
   landscape:"Drag to rotate · Select a column to inspect a night",
@@ -69,7 +102,9 @@ function configure(){
   let string="",tools="";
   if(key==="landscape"){
     $("subtitle").textContent=mode==="stages"?views[key][2]:"Each column is one night. Taller, brighter columns show higher sleep scores.";
-    tools=select("mode","Column height",[["stages","Sleep stages"],["score","Sleep score"]],mode);
+    tools=select("sort","Sort nights by",orderOptions,state.order)+select("mode","Column height",[["stages","Sleep stages"],["score","Sleep score"]],mode);
+    $("hint").textContent=state.order==="date"?"Recorded nights in date order · Drag to rotate":"Drag to rotate · Use the arrows to step through ranks";
+    if(state.order!=="date"&&mode==="score")$("subtitle").textContent="Nights are ordered by time asleep. Column heights and colors show sleep score.";
     string=mode==="stages"?leg(stages):swatch(scoreColor(40),"40 or lower")+swatch(scoreColor(70),"70")+swatch(scoreColor(100),"100");
   }else if(key==="orbit"||key==="stages"||key==="mix")string=leg(key==="stages"?parts:stages);
   else if(key==="calendar"){
@@ -88,6 +123,9 @@ function configure(){
     tools=select("nightA","First night",choices,focus.day)+select("nightB","Second night",choices,other.day);
   }
   $("tools").innerHTML=tools;$("legend").innerHTML=string;
+  if($("sort"))$("sort").onchange=e=>{
+    state.order=e.target.value;orderLandscape();configure();render();$("sort").focus();
+  };
   if($("mode"))$("mode").onchange=e=>{state.mode=e.target.value;configure();render();$("mode").focus()};
   for(const id of ["nightA","nightB"])if($(id))$(id).onchange=e=>{
     const k=id==="nightA"?"focus":"other",alt=k==="focus"?"other":"focus";
@@ -135,8 +173,9 @@ function showDetail(){
   }else{
     const idx=rows.indexOf(r), total=r.deep+r.light+r.rem;
     const nav=(id,k,label,disabled)=>'<button class="icon" id="'+id+'" aria-label="'+label+'" title="'+label+'" '+(disabled?'disabled':'')+'>'+icon(k)+'</button>';
-    detail.innerHTML='<div class="nightHeading">'+eyebrow("Selected night")+'<div class="pairs">'+nav("prevNight","left","Previous night",idx<=0)+nav("nextNight","right","Next night",idx>=rows.length-1)+'</div></div>'+
-      '<h2>'+dateLabel(r.day,"week")+'</h2><div class="metric"><div><div class="heroValue">'+duration(r.sleep)+'</div>Time asleep</div>'+score(r.score)+'</div>'+
+    const rank=key==="landscape"&&state.order!=="date";
+    detail.innerHTML='<div class="nightHeading">'+eyebrow(rank?"Rank "+(idx+1)+" of "+rows.length:"Selected night")+'<div class="pairs">'+nav("prevNight","left",rank?"Previous rank":"Previous night",idx<=0)+nav("nextNight","right",rank?"Next rank":"Next night",idx>=rows.length-1)+'</div></div>'+
+      '<h2>'+dateLabel(r.day,"week")+', '+new Date(r.day*DAY).getUTCFullYear()+'</h2><div class="metric"><div><div class="heroValue">'+duration(r.sleep)+'</div>Time asleep</div>'+score(r.score)+'</div>'+
       (hasStages(r)?'<div class="stack">'+stages.map(k=>'<span style="width:'+r[k]*100/total+'%;background:'+COLORS[k]+'"></span>').join("")+'</div>':'<hr>')+
       parts.map(k=>metric(swatch(COLORS[k],labels[k]),duration(r[k]))).join("")+
       '<hr>'+(key==="need"?metric("Sleep need",duration(r.need))+metric("Difference",duration(gap(r),true)):
@@ -157,14 +196,15 @@ function summary(){
   ].map(([ic,label,value])=>'<div class="stat"><label>'+icon(ic)+label+'</label><strong>'+value+'</strong></div>').join("");
 }
 function render(){
-  $("tip").hidden=true;showDetail();paint();
+  $("tip").hidden=true;showExtremes();showDetail();paint();
 }
 function findSimilar(r){
   const diff=t=>Math.abs(r.sleep-t.sleep);
   return state.rows.filter(t=>t!==r).sort((a,b)=>diff(a)-diff(b)||Math.abs(b.score-r.score)-Math.abs(a.score-r.score))[0];
 }
 function updatePeriod(){
-  const s=state, count=Number($("range").value);
+  const s=state, span=lastDay()-all[0].day+1;
+  const count=$("range").value==="all"?span:Number($("range").value);
   offset=clamp(offset,0,Math.max(0,lastDay()-all[0].day+1-count));
   const end=lastDay()-offset;
   s.start=end-count+1;s.count=count;
@@ -174,6 +214,7 @@ function updatePeriod(){
   $("through").textContent="Data through "+dateLabel(lastDay(),"long");
   $("latest").hidden=offset===0;$("forward").disabled=offset===0;$("back").disabled=s.start<=all[0].day;
   s.focus=s.rows.at(-1);
+  orderLandscape();
   if(s.key==="compare"&&s.focus){
     if(s.rows.includes(compareFrom))s.focus=compareFrom;
     else{
@@ -262,7 +303,13 @@ graph.onpointercancel=()=>{drag=null;tip.hidden=true};
 graph.onpointerleave=()=>{tip.hidden=true};
 $("updateInfo").onclick=()=>$("instructions").showModal();
 $("copy").onclick=async()=>{
-  const url=location.href.split("#")[0].split("?")[0]+"#"+state.key;
+  const target=new URL(location.href);
+  target.search="";
+  target.hash=state.key;
+  target.searchParams.set("range",$("range").value);
+  if(offset)target.searchParams.set("offset",offset);
+  if(state.key==="landscape")target.searchParams.set("sort",state.order);
+  const url=target.href;
   try{await navigator.clipboard.writeText(url);$("status").textContent="Graph link copied"}
   catch{window.prompt("Copy graph link",url)}
 };
