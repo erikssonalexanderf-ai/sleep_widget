@@ -1,0 +1,290 @@
+"use strict";
+const $=id=>document.getElementById(id);
+const icons={
+  landscape:"M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7 5l9 5",
+  orbit:"M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0M5 12C-6 24 18 16 22 7c1-3-2-3-6-2",
+  calendar:"M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 14h1m3 0h1m3 0h1M8 17h1m3 0h1",
+  stages:"M4 20v-7m5 7V4m5 16V8m5 12V2M4 11V8m10-2V4",
+  mix:"M3 4h12v4H3zM3 11h16v4H3zM3 18h18v3H3zM8 4v4m0 3v4m0 3v3",
+  compare:"M3 7h17l-4-4m5 14H4l4 4",
+  weekdays:"M3 6h18M3 12h18M3 18h18M8 4v4m9 2v4M11 16v4",
+  "next-night":"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  recharge:"M14 2L4 14h7l-1 8 10-12h-7z",
+  need:"M2 12h5l4-9 4 18 3-9h4",
+  external:"M7 17L18 6M7 6h11v11",refresh:"M21 4v6h-6m6 0a9 9 0 1 0-1 7",
+  link:"M10 8l3-3a5 5 0 0 1 7 7l-3 3m-3 1-3 3a5 5 0 0 1-7-7l3-3m1 7 8-8",
+  left:"M15 5l-7 7 7 7",right:"M9 5l7 7-7 7",plus:"M5 12h14M12 5v14",minus:"M5 12h14",
+  rotate:"M19 9c6 3 2 8-7 8S0 12 5 9l4-1M5 5l4 3-3 4M12 3v18",
+  reset:"M3 9a9 9 0 1 1 1 9M3 4v6h6",
+  clock:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2",
+  score:"M3 18a10 10 0 1 1 18 0M12 14l5-5M5 12h1M12 6v1",
+  moon:"M19 17A9 9 0 0 1 8 4a9 9 0 1 0 11 13Z"
+};
+const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[k]+'"/></svg>';
+document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
+const views={
+  landscape:["Landscape","Sleep landscape","Each column is one night. Height shows time asleep and colors show the stages.",56],
+  orbit:["Orbit","Sleep orbit","Read clockwise from the top. Each spoke is one night, with longer spokes for more sleep.",365],
+  calendar:["Calendar","Sleep calendar","Each square is a calendar day. Change the metric to explore different patterns.",365],
+  stages:["Sleep stages","Sleep stages","Each bar shows the time spent in each stage, plus time awake. Gaps mark missing nights.",365],
+  compare:["Compare nights","Compare nights","Choose two dates to see how their sleep stages and scores differ.",365],
+  mix:["Stage mix","Sleep stages by duration","Each bar shows average time in each stage. Nights are grouped by total sleep, rounded to the nearest hour.",365],
+  weekdays:["Weekdays","Weekday consistency","The bars span the middle half of sleep durations for each day. Dots mark the median.",365],
+  "next-night":["Next night","The following night","Pick a row for the first night, then read across to see how long you slept the next night.",365],
+  recharge:["Recharge","Overnight recharge","Each dot is one night. Compare sleep measurements with the overnight change in Body Battery.",180],
+  need:["Sleep need","Sleep vs. need","Bars show how far each night was above or below Garmin’s sleep need estimate.",56]
+};
+const list=Object.keys(views);
+$("navigation").innerHTML=list.map((k,i)=>(i===0||i===4?'<div class="eyebrow">'+(i===0?"Explore":"Patterns")+'</div>':"")+
+  '<a id="nav-'+k+'" href="#'+k+'">'+icon(k)+views[k][0]+(i===0?'<small>3D</small>':'')+'</a>').join("");
+$("mobileView").innerHTML=list.map(k=>'<option value="'+k+'">'+views[k][0]+(k==="landscape"?" · 3D":"")+'</option>').join("");
+$("mobileView").onchange=e=>location.hash=e.target.value;
+const tidy=items=>items.map(r=>({...r,day:dayNumber(r.date)})).filter(r=>valid(r.day)&&r.sleep>0).sort((a,b)=>a.day-b.day);
+let all=tidy(window.sleepNights||[]);
+const graph=$("graph");
+const state={key:"landscape",mode:"stages",rows:[],focus:null,other:null,count:56,start:0};
+let kit,offset=0,periodChosen=false,compareFrom=null;
+const lastDay=()=>all.at(-1).day;
+const hint=(k)=>({
+  landscape:"Drag to rotate · Select a column to inspect a night",
+  orbit:"Select a spoke to explore a night",
+  calendar:"Select a day to see its breakdown",
+  stages:"Select a bar to explore a night",
+  need:"Select a bar to see sleep and estimated need",
+  compare:"Time awake is separate from time asleep",
+  mix:"Only nights with a complete set of sleep stages are included",
+  weekdays:"Each night is grouped by its Garmin calendar date",
+  "next-night":"Only consecutive recorded dates are paired",
+  recharge:"Select a dot to see the night behind it"
+})[k];
+const swatch=(color,label)=>'<span><i class="swatch" style="background:'+color+'"></i>'+label+'</span>';
+const leg=keys=>keys.map(k=>swatch(COLORS[k],labels[k])).join("");
+const metric=(name,value)=>'<div class="metric"><span>'+name+'</span><b>'+value+'</b></div>';
+const eyebrow=label=>'<div class="eyebrow">'+label+'</div>';
+const score=v=>'<div class="score" style="--fill:'+clamp(v||0,0,100)+'%"><div>'+num(v)+'<small>Score</small></div></div>';
+const select=(id,label,options,value)=>'<select id="'+id+'" aria-label="'+label+'">'+options.map(([k,t])=>'<option value="'+k+'"'+(value===k?' selected':'')+'>'+t+'</option>').join("")+'</select>';
+const opts=keys=>keys.map(k=>[k,labels[k]]);
+function configure(){
+  const {key,mode,focus,other,rows}=state;
+  let string="",tools="";
+  if(key==="landscape"){
+    $("subtitle").textContent=mode==="stages"?views[key][2]:"Each column is one night. Taller, brighter columns show higher sleep scores.";
+    tools=select("mode","Column height",[["stages","Sleep stages"],["score","Sleep score"]],mode);
+    string=mode==="stages"?leg(stages):swatch(scoreColor(40),"40 or lower")+swatch(scoreColor(70),"70")+swatch(scoreColor(100),"100");
+  }else if(key==="orbit"||key==="stages"||key==="mix")string=leg(key==="stages"?parts:stages);
+  else if(key==="calendar"){
+    tools=select("mode","Calendar metric",opts(["score","sleep",...parts]),mode);
+    const range=mode==="score"?["≤40","100"]:mode==="sleep"?["≤4h","10h+"]:["0m",mode==="awake"?"1h+":"3h+"];
+    string=range[0]+'<span style="height:9px;width:105px;border-radius:6px;background:linear-gradient(90deg,#45387c,'+(mode==="score"?"#88f3db":COLORS[mode])+')"></span>'+range[1]+swatch("#333d57","No data");
+  }else if(key==="recharge"){
+    tools=select("mode","Horizontal axis",opts(["sleep","deep","rem","awake","stress"]),mode);
+    string="Sleep score"+swatch(scoreColor(40),"≤40")+swatch(scoreColor(70),"70")+swatch(scoreColor(100),"100");
+  }else if(key==="need") string=swatch("#6ddfcd","Above need")+swatch("#fbaf82","Below need");
+  else if(key==="weekdays")string=swatch("#7de5fc","Mon – Fri")+swatch("#d3a1ff","Sat – Sun");
+  else if(key==="next-night")string=swatch("#352d52","Less frequent")+swatch("#81ecdd","More frequent");
+  else if(key==="compare"&&focus&&other){
+    string=swatch("#6bd8ef",dateLabel(focus.day,"long"))+swatch("#d6a1ff",dateLabel(other.day,"long"));
+    const choices=rows.slice().reverse().map(r=>[r.day,dateLabel(r.day,"long")]);
+    tools=select("nightA","First night",choices,focus.day)+select("nightB","Second night",choices,other.day);
+  }
+  $("tools").innerHTML=tools;$("legend").innerHTML=string;
+  if($("mode"))$("mode").onchange=e=>{state.mode=e.target.value;configure();render();$("mode").focus()};
+  for(const id of ["nightA","nightB"])if($(id))$(id).onchange=e=>{
+    const k=id==="nightA"?"focus":"other",alt=k==="focus"?"other":"focus";
+    const selected=rows.find(r=>r.day===+e.target.value);
+    if(selected===state[alt])state[alt]=state[k];
+    state[k]=selected;configure();render();$(id).focus();
+  };
+}
+function paint(){
+  kit=canvasKit(graph);
+  if(!state.rows.length){
+    kit.text("No recorded sleep in this period",kit.w/2,kit.h/2);
+    return;
+  }
+  scenes[state.key](kit,state);
+}
+function links(key,label){
+  return '<a href="#'+key+'" class="link">'+label+icon("right")+'</a>';
+}
+function showDetail(){
+  const {rows,focus:r,key,other}=state, detail=$("detail");
+  if(!r){detail.innerHTML="<h2>No nights recorded</h2><p>Choose a longer date range or move to a different period.</p>";return}
+  if(key==="mix"){
+    const groups=byLength(rows);
+    detail.innerHTML=eyebrow("Sample size")+"<h2>Nights per group</h2>"+
+      groups.map(d=>metric(d.name,d.n+" nights")).join("")+
+      "<hr><p>Groups with only a few nights can vary more. The averages exclude awake time and naps.</p>"+
+      links("compare","Compare individual nights");
+  }else if(key==="weekdays"){
+    const w=weekly(rows).filter(d=>d.n);
+    detail.innerHTML=eyebrow("Middle 50%")+"<h2>Spread by day</h2><p>Smaller ranges mean more similar sleep durations. The counts show how many records each range uses.</p>"+
+      w.map(d=>metric(d.name+" · "+d.n+" nights",d.n>1?duration(d.hi-d.lo):"—")).join("")+links("calendar","See the calendar");
+  }else if(key==="next-night"){
+    const t=transitions(rows),n=t.reduce((sum,d)=>sum+d.n,0);
+    detail.innerHTML=eyebrow("Consecutive nights")+'<h2>'+n+' recorded pairs</h2><p>Number of pairs starting in each sleep range</p>'+
+      t.map((d,i)=>metric(buckets[i],d.n+" pairs")).join("")+
+      '<hr><p>Each range starts at the lower value. Exactly 8 hours falls in the 8–9h group. Blank rows have no pairs.</p>'+links("weekdays","Compare weekdays");
+  }else if(key==="compare"){
+    detail.innerHTML=eyebrow("Night by night")+'<h2>Sleep & score</h2>'+
+      [r,other].filter(Boolean).map((n,i)=>'<h3>'+swatch(i?"#d6a1ff":"#6bd8ef",dateLabel(n.day,"long"))+'</h3><div class="metric"><span class="heroValue">'+duration(n.sleep)+'</span>'+score(n.score)+'</div><hr>').join("")+
+      (other?metric("Time difference",duration(Math.abs(r.sleep-other.sleep)))+
+       metric("Score gap",valid(r.score)&&valid(other.score)?Math.abs(r.score-other.score)+" pts":"—")+
+       '<button id="match" style="margin-top:16px">Find similar duration</button>':"");
+    if($("match"))$("match").onclick=()=>{state.other=findSimilar(r);configure();render()};
+  }else{
+    const idx=rows.indexOf(r), total=r.deep+r.light+r.rem;
+    const nav=(id,k,label,disabled)=>'<button class="icon" id="'+id+'" aria-label="'+label+'" title="'+label+'" '+(disabled?'disabled':'')+'>'+icon(k)+'</button>';
+    detail.innerHTML='<div class="nightHeading">'+eyebrow("Selected night")+'<div class="pairs">'+nav("prevNight","left","Previous night",idx<=0)+nav("nextNight","right","Next night",idx>=rows.length-1)+'</div></div>'+
+      '<h2>'+dateLabel(r.day,"week")+'</h2><div class="metric"><div><div class="heroValue">'+duration(r.sleep)+'</div>Time asleep</div>'+score(r.score)+'</div>'+
+      (hasStages(r)?'<div class="stack">'+stages.map(k=>'<span style="width:'+r[k]*100/total+'%;background:'+COLORS[k]+'"></span>').join("")+'</div>':'<hr>')+
+      parts.map(k=>metric(swatch(COLORS[k],labels[k]),duration(r[k]))).join("")+
+      '<hr>'+(key==="need"?metric("Sleep need",duration(r.need))+metric("Difference",duration(gap(r),true)):
+        metric("Body Battery gain",valid(r.charge)?(r.charge>0?"+":"")+r.charge:"—")+metric("Sleep stress",num(r.stress)))+
+      links("compare","Compare this night");
+    $("prevNight").onclick=()=>{stepNight(-1);$("prevNight").focus()};
+    $("nextNight").onclick=()=>{stepNight(1);$("nextNight").focus()};
+    detail.querySelector("a").onclick=()=>{compareFrom=r};
+  }
+}
+function summary(){
+  const {rows}=state;
+  $("summary").innerHTML=[
+    ["moon","Avg. time asleep",duration(average(rows,"sleep"))],
+    ["score","Avg. sleep score",num(average(rows,"score"))],
+    ["stages","Avg. deep sleep",duration(average(rows,"deep"))],
+    ["clock","Avg. REM sleep",duration(average(rows,"rem"))]
+  ].map(([ic,label,value])=>'<div class="stat"><label>'+icon(ic)+label+'</label><strong>'+value+'</strong></div>').join("");
+}
+function render(){
+  $("tip").hidden=true;showDetail();paint();
+}
+function findSimilar(r){
+  const diff=t=>Math.abs(r.sleep-t.sleep);
+  return state.rows.filter(t=>t!==r).sort((a,b)=>diff(a)-diff(b)||Math.abs(b.score-r.score)-Math.abs(a.score-r.score))[0];
+}
+function updatePeriod(){
+  const s=state, count=Number($("range").value);
+  offset=clamp(offset,0,Math.max(0,lastDay()-all[0].day+1-count));
+  const end=lastDay()-offset;
+  s.start=end-count+1;s.count=count;
+  s.rows=all.filter(r=>r.day>=s.start&&r.day<=end);
+  $("period").innerHTML=dateLabel(s.start,new Date(s.start*DAY).getUTCFullYear()!==new Date(end*DAY).getUTCFullYear()?"long":"short")+" – "+dateLabel(end,"long")+
+    '<span>'+s.rows.length+' recorded '+(s.rows.length===1?"night":"nights")+'</span>';
+  $("through").textContent="Data through "+dateLabel(lastDay(),"long");
+  $("latest").hidden=offset===0;$("forward").disabled=offset===0;$("back").disabled=s.start<=all[0].day;
+  s.focus=s.rows.at(-1);
+  if(s.key==="compare"&&s.focus){
+    if(s.rows.includes(compareFrom))s.focus=compareFrom;
+    else{
+      // Start with an actual pair of similar lengths and distinct scores.
+      let best=-1;
+      const ordered=s.rows.slice().sort((a,b)=>a.sleep-b.sleep);
+      for(let i=1;i<ordered.length;i++){
+        const a=ordered[i-1],b=ordered[i];
+        if(b.sleep-a.sleep<=.5&&valid(a.score)&&valid(b.score)&&Math.abs(b.score-a.score)>best){
+          best=Math.abs(b.score-a.score);s.focus=a;
+        }
+      }
+    }
+    s.other=findSimilar(s.focus);
+  }
+  compareFrom=null;configure();summary();render();
+}
+function changeView(){
+  const raw=location.hash.slice(1),k=list.includes(raw)?raw:"landscape";
+  state.key=k;state.mode=({calendar:"score",recharge:"sleep"})[k]||"stages";
+  const [,title,desc,days]=views[k];
+  $("mobileView").value=k;
+  $("title").innerHTML=title+(k==="landscape"?'<span class="tag">3D</span>':"");
+  document.title=title+" · Sleep Atlas";
+  $("subtitle").textContent=desc;
+  $("hint").textContent=hint(k);
+  $("camera").hidden=k!=="landscape";graph.classList.toggle("orbit3d",k==="landscape");
+  graph.setAttribute("aria-label",title+". "+desc+(["compare","next-night","weekdays","mix"].includes(k)?"":" Left and right keys select recorded nights."));
+  list.forEach(id=>{const a=$("nav-"+id);if(id===k)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
+  if(!periodChosen){$("range").value=days;offset=0}
+  updatePeriod();
+  if(window.scrollY>100)window.scrollTo(0,0);
+}
+$("range").onchange=()=>{periodChosen=true;offset=0;updatePeriod()};
+$("back").onclick=()=>{periodChosen=true;offset+=state.count;updatePeriod()};
+$("forward").onclick=()=>{offset-=state.count;updatePeriod()};
+$("latest").onclick=()=>{offset=0;updatePeriod()};
+function stepNight(n){
+  const {rows,focus,key}=state;
+  if(["compare","weekdays","next-night","mix"].includes(key))return;
+  const next=rows[rows.indexOf(focus)+n];if(next){state.focus=next;render()}
+}
+graph.onkeydown=e=>{
+  if(["ArrowLeft","ArrowRight"].includes(e.key)){
+    e.preventDefault();stepNight(e.key==="ArrowLeft"?-1:1);
+  }
+};
+function zoom(f){camera.zoom=clamp(camera.zoom*f,.65,2.2);paint()}
+$("reset").onclick=()=>{resetCamera();paint()};
+$("rotate").onclick=()=>{camera.yaw+=Math.PI/4;paint()};
+$("larger").onclick=()=>zoom(1.14);
+$("smaller").onclick=()=>zoom(1/1.14);
+let drag=null;
+const tip=$("tip");
+function pick(e,select){
+  const bounds=graph.getBoundingClientRect(),x=e.clientX-bounds.left,y=e.clientY-bounds.top;
+  const matches=kit.hits.filter(d=>d.test(x,y));
+  const h=state.key==="recharge"?matches.sort((a,b)=>a.dist(x,y)-b.dist(x,y))[0]:matches.at(-1);
+  if(select&&h?.row){state.focus=h.row;render()}
+  graph.style.cursor=state.key==="landscape"?"":h?.row?"pointer":"";
+  tip.hidden=!h||(select&&!!h.row);
+  if(tip.hidden)return;
+  tip.textContent=h.tip;
+  tip.style.left=clamp(x+12,2,kit.w-tip.offsetWidth-4)+"px";
+  tip.style.top=clamp(y-tip.offsetHeight-8,4,kit.h-tip.offsetHeight-4)+"px";
+}
+graph.onpointerdown=e=>{
+  if(!e.isPrimary)return;
+  drag={x:e.clientX,y:e.clientY,yaw:camera.yaw,pitch:camera.pitch,moved:false};
+  graph.setPointerCapture(e.pointerId);
+};
+graph.onpointermove=e=>{
+  if(!e.isPrimary)return;
+  if(drag){
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(Math.hypot(dx,dy)>4)drag.moved=true;
+    if(drag.moved&&state.key==="landscape"){
+      tip.hidden=true;camera.yaw=drag.yaw-dx*.009;
+      camera.pitch=clamp(drag.pitch+dy*.007,.12,1.48);paint();return;
+    }
+  }
+  if(e.pointerType==="mouse")pick(e,false);
+};
+graph.onpointerup=e=>{if(!e.isPrimary)return;if(drag&&!drag.moved)pick(e,true);drag=null};
+graph.onpointercancel=()=>{drag=null;tip.hidden=true};
+graph.onpointerleave=()=>{tip.hidden=true};
+$("updateInfo").onclick=()=>$("instructions").showModal();
+$("copy").onclick=async()=>{
+  const url=location.href.split("#")[0].split("?")[0]+"#"+state.key;
+  try{await navigator.clipboard.writeText(url);$("status").textContent="Graph link copied"}
+  catch{window.prompt("Copy graph link",url)}
+};
+$("reload").onclick=()=>{
+  if(location.protocol==="file:"){location.reload();return}
+  const btn=$("reload");btn.disabled=true;
+  const source=document.createElement("script");
+  source.src="data.js?refresh="+Date.now();
+  source.onload=()=>{
+    source.remove();btn.disabled=false;
+    if(!window.sleepNights?.length)return;
+    all=tidy(window.sleepNights);offset=0;updatePeriod();
+    $("status").textContent="Loaded data through "+dateLabel(lastDay(),"long");
+  };
+  source.onerror=()=>{source.remove();btn.disabled=false;alert("Could not reload data. Check your connection and try again.")};
+  document.head.append(source);
+};
+if(all.length){
+  changeView();
+  window.addEventListener("hashchange",changeView);
+  new ResizeObserver(()=>paint()).observe(graph);
+}else{
+  $("subtitle").textContent="Sleep data unavailable. Refresh the page to try again.";
+  $("reload").onclick=()=>location.reload();
+}
