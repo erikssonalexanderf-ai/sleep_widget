@@ -8,11 +8,11 @@
   <meta name="referrer" content="no-referrer">
   <title>Sleep Atlas</title>
   <link rel="icon" href="moon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="atlas.css?v=2">
+  <link rel="stylesheet" href="atlas.css?v=3">
   <script defer src="data.js?v=2"></script>
-  <script defer src="charts.js"></script>
+  <script defer src="charts.js?v=3"></script>
   <script defer src="landscape.js?v=2"></script>
-  <script defer src="atlas.js?v=2"></script>
+  <script defer src="atlas.js?v=3"></script>
 </head>
 <body>
   <header>
@@ -80,6 +80,24 @@
       <noscript>Enable JavaScript to view your sleep graphs.</noscript>
     </main>
   </div>
+  <dialog id="needDialog" aria-labelledby="needTitle">
+    <form id="needForm">
+      <h2 id="needTitle">Adjust sleep need</h2>
+      <p>Compare every night with the same sleep duration. Your choice stays in this browser.</p>
+      <label for="needTime">Hours and minutes</label>
+      <div class="durationPicker">
+        <button type="button" id="lessNeed" aria-label="Subtract 15 minutes" data-icon="minus"></button>
+        <input id="needTime" type="text" inputmode="numeric" autocomplete="off" placeholder="8:30" aria-describedby="needPreview" spellcheck="false">
+        <button type="button" id="moreNeed" aria-label="Add 15 minutes" data-icon="plus"></button>
+      </div>
+      <div id="needPreview" aria-live="polite"></div>
+      <div class="needActions">
+        <button type="button" id="garminNeed">Use Garmin</button>
+        <button type="button" id="cancelNeed">Cancel</button>
+        <button type="submit" id="saveNeed">Save</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="instructions">
     <h2>Update all sleep charts</h2>
     <p>On your PC, open Control Center → Health → <strong>Update sleep charts</strong>. This gets new nights from Garmin and publishes all recorded sleep history to this public site.</p>

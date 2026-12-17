@@ -1,6 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const icons={
+  settings:"M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
   landscape:"M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7 5l9 5",
   orbit:"M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0M5 12C-6 24 18 16 22 7c1-3-2-3-6-2",
   calendar:"M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 14h1m3 0h1m3 0h1M8 17h1m3 0h1",
@@ -43,6 +44,66 @@ const tidy=items=>items.map(r=>({...r,day:dayNumber(r.date)})).filter(r=>valid(r
 let all=tidy(window.sleepNights||[]);
 const graph=$("graph");
 const state={key:"landscape",mode:"stages",order:"date",rows:[],focus:null,other:null,count:56,start:0};
+// The user preference is local to this browser. Keep Garmin's values intact.
+const needKey="sleepAtlas.customNeedMinutes";
+function savedNeed(){
+  try{
+    const v=Number(localStorage.getItem(needKey));
+    return Number.isInteger(v)&&v>0&&v<=1440?v:null;
+  }catch{return null}
+}
+state.customNeed=savedNeed();
+const needTime=$("needTime"),needDialog=$("needDialog");
+function parseNeed(){
+  const match=needTime.value.trim().match(/^(\d{1,2})(?::?([0-5]\d))?$/);
+  if(!match)return null;
+  const total=Number(match[1])*60+Number(match[2]||0);
+  return total>0&&total<=1440?total:null;
+}
+function previewNeed(){
+  const n=parseNeed();
+  needTime.setAttribute("aria-invalid",String(n===null));
+  $("needPreview").textContent=n===null?"Enter 0:01 to 24:00, for example 8:30.":duration(n)+" per night";
+  $("saveNeed").disabled=n===null;
+  $("lessNeed").disabled=n===null||n<=15;
+  $("moreNeed").disabled=n===null||n>1425;
+}
+function setTime(minutes){
+  needTime.value=Math.floor(minutes/60)+":"+String(minutes%60).padStart(2,"0");
+  previewNeed();
+}
+function openNeed(){
+  setTime(state.customNeed??state.focus?.need??510);
+  needDialog.showModal();
+  needTime.focus();needTime.select();
+}
+function applyNeed(minutes){
+  state.customNeed=minutes;
+  try{
+    if(minutes===null)localStorage.removeItem(needKey);
+    else localStorage.setItem(needKey,String(minutes));
+    $("status").textContent="";
+  }catch{
+    $("status").textContent="Browser storage unavailable. This change applies to the current tab only.";
+  }
+  needDialog.close();
+  configure();render();$("adjustNeed")?.focus();
+}
+needTime.oninput=previewNeed;
+$("lessNeed").onclick=()=>setTime(parseNeed()-15);
+$("moreNeed").onclick=()=>setTime(parseNeed()+15);
+$("cancelNeed").onclick=()=>needDialog.close();
+$("garminNeed").onclick=()=>applyNeed(null);
+$("needForm").onsubmit=e=>{
+  e.preventDefault();
+  const value=parseNeed();
+  if(value!==null)applyNeed(value);
+};
+window.addEventListener("storage",e=>{
+  if(e.key!==needKey&&e.key!==null)return;
+  state.customNeed=savedNeed();
+  if(state.key==="need"){configure();render()}
+});
 const orderOptions=[["date","Date order"],["short","Shortest first"],["long","Longest first"]];
 const byDuration=(a,b)=>a.sleep-b.sleep||a.day-b.day;
 function orderLandscape(){
@@ -83,7 +144,7 @@ const hint=(k)=>({
   orbit:"Select a spoke to explore a night",
   calendar:"Select a day to see its breakdown",
   stages:"Select a bar to explore a night",
-  need:"Select a bar to see sleep and estimated need",
+  need:"Select a bar to see sleep duration and the difference from your target",
   compare:"Time awake is separate from time asleep",
   mix:"Only nights with a complete set of sleep stages are included",
   weekdays:"Each night is grouped by its Garmin calendar date",
@@ -114,7 +175,14 @@ function configure(){
   }else if(key==="recharge"){
     tools=select("mode","Horizontal axis",opts(["sleep","deep","rem","awake","stress"]),mode);
     string="Sleep score"+swatch(scoreColor(40),"≤40")+swatch(scoreColor(70),"70")+swatch(scoreColor(100),"100");
-  }else if(key==="need") string=swatch("#6ddfcd","Above need")+swatch("#fbaf82","Below need");
+  }else if(key==="need"){
+    const custom=state.customNeed!==null;
+    const desc=custom?"Each night is compared with your fixed target of "+duration(state.customNeed)+".":views.need[2];
+    $("subtitle").textContent=desc;
+    graph.setAttribute("aria-label",views.need[1]+". "+desc+" Left and right keys select recorded nights.");
+    tools='<button type="button" id="adjustNeed" aria-haspopup="dialog" aria-controls="needDialog">'+icon("settings")+'Adjust sleep need</button>';
+    string=swatch("#6ddfcd",custom?"Above target":"Above need")+swatch("#fbaf82",custom?"Below target":"Below need");
+  }
   else if(key==="weekdays")string=swatch("#7de5fc","Mon – Fri")+swatch("#d3a1ff","Sat – Sun");
   else if(key==="next-night")string=swatch("#352d52","Less frequent")+swatch("#81ecdd","More frequent");
   else if(key==="compare"&&focus&&other){
@@ -123,6 +191,7 @@ function configure(){
     tools=select("nightA","First night",choices,focus.day)+select("nightB","Second night",choices,other.day);
   }
   $("tools").innerHTML=tools;$("legend").innerHTML=string;
+  if($("adjustNeed"))$("adjustNeed").onclick=openNeed;
   if($("sort"))$("sort").onchange=e=>{
     state.order=e.target.value;orderLandscape();configure();render();$("sort").focus();
   };
@@ -178,7 +247,7 @@ function showDetail(){
       '<h2>'+dateLabel(r.day,"week")+', '+new Date(r.day*DAY).getUTCFullYear()+'</h2><div class="metric"><div><div class="heroValue">'+duration(r.sleep)+'</div>Time asleep</div>'+score(r.score)+'</div>'+
       (hasStages(r)?'<div class="stack">'+stages.map(k=>'<span style="width:'+r[k]*100/total+'%;background:'+COLORS[k]+'"></span>').join("")+'</div>':'<hr>')+
       parts.map(k=>metric(swatch(COLORS[k],labels[k]),duration(r[k]))).join("")+
-      '<hr>'+(key==="need"?metric("Sleep need",duration(r.need))+metric("Difference",duration(gap(r),true)):
+      '<hr>'+(key==="need"?metric(state.customNeed===null?"Garmin sleep need":"Your target",duration(state.customNeed??r.need))+metric("Difference",duration(gap(r,state.customNeed),true)):
         metric("Body Battery gain",valid(r.charge)?(r.charge>0?"+":"")+r.charge:"—")+metric("Sleep stress",num(r.stress)))+
       links("compare","Compare this night");
     $("prevNight").onclick=()=>{stepNight(-1);$("prevNight").focus()};
@@ -233,6 +302,7 @@ function updatePeriod(){
   compareFrom=null;configure();summary();render();
 }
 function changeView(){
+  if(needDialog.open)needDialog.close();
   const raw=location.hash.slice(1),k=list.includes(raw)?raw:"landscape";
   state.key=k;state.mode=({calendar:"score",recharge:"sleep"})[k]||"stages";
   const [,title,desc,days]=views[k];

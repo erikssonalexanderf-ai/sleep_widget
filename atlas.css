@@ -101,6 +101,31 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #384360;border
 dialog::backdrop{background:#050614bb}
 dialog p{margin:16px 0;color:#c3cde5}
 dialog button{float:right}
+#adjustNeed{display:inline-flex;align-items:center;gap:7px;min-height:34px;color:#dcd5ff;background:#292849;border-color:#514b73;font-size:13px;font-weight:550}
+#adjustNeed:hover{background:#393560}
+#adjustNeed svg{width:16px;height:16px}
+#needDialog{width:390px;padding:24px}
+#needDialog p{margin:9px 0 21px;line-height:1.55}
+#needDialog label{font-size:13px;font-weight:550;color:#c5cfe7}
+.durationPicker,.needActions{display:flex;align-items:center;gap:10px}
+.durationPicker{margin:7px 0}
+.durationPicker button{display:grid;place-content:center;width:44px;height:44px}
+#needTime{min-width:0;flex:1;background:#0d1222;border:1px solid #404c6c;border-radius:11px;text-align:center;letter-spacing:.5px;font:600 30px/1.3 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--text);padding:7px 0}
+#needPreview{text-align:center;color:var(--muted);font-size:13px;min-height:21px}
+#needTime[aria-invalid=true]{border-color:#ffb177}
+.durationPicker:has([aria-invalid=true])+#needPreview{color:#ffbf94}
+.needActions{border-top:1px solid #303950;padding-top:16px;margin-top:18px;flex-wrap:wrap}
+.needActions button{font-size:13px;min-height:38px}
+#garminNeed{color:#ccc2ff;background:transparent;border:0;padding-inline:0;margin-right:auto}
+#garminNeed:hover{text-decoration:underline}
+#saveNeed{background:#b6acff;border-color:#b6acff;color:#17132b;font-weight:650;padding-inline:19px}
+#saveNeed:hover{background:#cec6ff}
+@media(max-width:420px){
+  #needDialog{padding:17px}
+  .needActions{gap:6px}
+  .needActions button,#saveNeed{padding-inline:10px}
+  #tools:has(#adjustNeed){margin-left:auto}
+}
 @media(max-width:1210px){
   .layout{grid-template-columns:158px minmax(0,1fr);gap:15px}
   nav a{gap:9px;padding:10px 8px;font-size:13px}

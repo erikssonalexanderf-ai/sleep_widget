@@ -24,7 +24,10 @@ const labels={deep:"Deep",light:"Light",rem:"REM",awake:"Awake",sleep:"Time asle
 const stages=["deep","light","rem"], parts=[...stages,"awake"];
 const fmt=(key,v)=>["charge","score","stress"].includes(key)?num(v):duration(v);
 const hasStages=r=>stages.every(k=>valid(r[k])) && r.deep+r.light+r.rem>0;
-const gap=r=>valid(r.need)?r.sleep-r.need:null;
+function gap(r,customNeed){
+  const need=customNeed??r.need;
+  return valid(need)?r.sleep-need:null;
+}
 const shade=(a,b,v)=>"#"+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-v)+parseInt(b.slice(i,i+2),16)*v).toString(16).padStart(2,"0")).join("");
 const scoreColor=score=>valid(score)?shade("#604593","#77e8e1",clamp((score-40)/60,0,1)):"#56627f";
 function quantile(v,q){
@@ -73,7 +76,7 @@ function timeline(g,s,showNeed){
   const {w,h,text,line,rect,hit}=g, {rows,start,count,mode}=s;
   const left=47,right=w-16,b=h-34,t=28,step=(right-left)/count;
   const x=r=>left+step*(r.day-start+.5);
-  const levels=showNeed?rows.map(gap).filter(valid):rows.map(r=>r.sleep+(r.awake||0));
+  const levels=showNeed?rows.map(r=>gap(r,s.customNeed)).filter(valid):rows.map(r=>r.sleep+(r.awake||0));
   if(!levels.length){text("No sleep need recorded",w/2,h/2);return}
   const max=showNeed?Math.max(60,Math.ceil(Math.max(...levels)/60)*60):Math.ceil(Math.max(...levels)/120)*120;
   const min=showNeed?Math.min(-60,Math.floor(Math.min(...levels)/60)*60):0;
@@ -93,8 +96,8 @@ function timeline(g,s,showNeed){
     const cx=x(r), bx=cx-bw/2,chosen=r===s.focus;
     if(chosen)rect(cx-Math.max(2,step/2),t-7,Math.max(4,step),b-t+10,"#c7d9ff13",3);
     if(showNeed){
-      const v=gap(r);if(!valid(v))continue;
-      rect(bx,Math.min(y(v),y(0)),bw,Math.max(1,Math.abs(v*scale)),v>=0?"#6ddfcd":"#fbaf82",Math.min(4,bw/4));
+      const v=gap(r,s.customNeed);if(!valid(v))continue;
+      rect(bx,Math.min(y(v),y(0)),bw,Math.max(1,Math.abs(v*scale)),v===0?"#d3dcf2":v>0?"#6ddfcd":"#fbaf82",Math.min(4,bw/4));
     }else{
       let total=0;
       for(const k of hasStages(r)?parts:["sleep","awake"]){
@@ -103,7 +106,8 @@ function timeline(g,s,showNeed){
       }
     }
     if(chosen)g.dot(cx,t-12,3.3,"#fff");
-    hit(cx-step/2,0,step,h,r,dateLabel(r.day)+" · "+(showNeed?duration(gap(r),true)+" vs. need":duration(r.sleep)+" asleep"));
+    const tip=showNeed?duration(gap(r,s.customNeed),true)+" vs. "+duration(s.customNeed??r.need):duration(r.sleep)+" asleep";
+    hit(cx-step/2,0,step,h,r,dateLabel(r.day)+" · "+tip);
   }
 }
 scenes.stages=(g,s)=>timeline(g,s,false);
