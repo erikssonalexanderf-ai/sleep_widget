@@ -17,7 +17,7 @@ function duration(value,signed=false){
   const t=Math.round(Math.abs(value)), a=Math.floor(t/60), b=t%60;
   return ((t&&value<0?"−":t&&signed?"+":"")+(a?a+"h ":"")+(b||!a?b+"m":"")).trimEnd();
 }
-const COLORS={deep:"#7b76ff",light:"#6bd8ef",rem:"#d59aff",awake:"#ffb177",
+const COLORS={deep:"#7b76ff",light:"#6bd8ef",rem:"#d59aff",awake:"#ffb177",trend:"#ff7900",
   score:"#b8a6ff",sleep:"#79d9fb",charge:"#7de5c1",stress:"#f7b888",need:"#f4be8f"};
 const labels={deep:"Deep",light:"Light",rem:"REM",awake:"Awake",sleep:"Time asleep",
   score:"Sleep score",charge:"Body Battery gain",stress:"Sleep stress",need:"Sleep need"};
@@ -72,11 +72,56 @@ function canvasKit(canvas){
   return {w,h,c,text,line,rect,dot,hit,hits};
 }
 const scenes={};
+// Average recorded sleep in [day - 6, day]. Use the full history so the
+// same date has the same average regardless of the visible range.
+function sleepTrend(history,start,count){
+  const recorded=new Map(history.map(r=>[r.day,r]));
+  return Array.from({length:count},(_,i)=>{
+    const day=start+i;
+    let seconds=0,nights=0;
+    for(let d=day-6;d<=day;d++){
+      const r=recorded.get(d);
+      if(r&&valid(r.sleep)&&r.sleep>0){
+        seconds+=Math.round(r.sleep*60);
+        nights++;
+      }
+    }
+    return {day,nights,minutes:nights?seconds/(60*nights):null,row:recorded.get(day)};
+  });
+}
+function drawSleepTrend(g,s,x,y,step){
+  const {c,h,hit,dot}=g;
+  c.save();
+  c.beginPath();
+  let connected=false;
+  for(const p of s.trend){
+    if(!valid(p.minutes)){connected=false;continue}
+    const cx=x(p),cy=y(p.minutes);
+    if(connected)c.lineTo(cx,cy);
+    else c.moveTo(cx,cy);
+    connected=true;
+    const night=p.row?duration(p.row.sleep)+" asleep":"No recording";
+    const sample=p.nights===1?"1 night":p.nights+" nights";
+    hit(cx-step/2,0,step,h,p.row,dateLabel(p.day,"long")+" · "+night+
+      "\n7-day average   "+duration(p.minutes)+" ("+sample+")");
+  }
+  // A thin dark edge keeps the orange visible over every stage color.
+  c.lineCap="round";c.lineJoin="round";
+  c.lineWidth=5;c.strokeStyle="#0a1224bd";c.stroke();
+  c.lineWidth=2.9;c.strokeStyle=COLORS.trend;c.stroke();
+  c.restore();
+  const focus=s.trend[s.focus.day-s.start];
+  if(focus&&valid(focus.minutes)){
+    dot(x(focus),y(focus.minutes),5.3,"#101629");
+    dot(x(focus),y(focus.minutes),3.7,COLORS.trend);
+  }
+}
 function timeline(g,s,showNeed){
   const {w,h,text,line,rect,hit}=g, {rows,start,count,mode}=s;
   const left=47,right=w-16,b=h-34,t=28,step=(right-left)/count;
   const x=r=>left+step*(r.day-start+.5);
-  const levels=showNeed?rows.map(r=>gap(r,s.customNeed)).filter(valid):rows.map(r=>r.sleep+(r.awake||0));
+  const levels=showNeed?rows.map(r=>gap(r,s.customNeed)).filter(valid):
+    rows.map(r=>r.sleep+(r.awake||0)).concat(s.trend.map(p=>p.minutes).filter(valid));
   if(!levels.length){text("No sleep need recorded",w/2,h/2);return}
   const max=showNeed?Math.max(60,Math.ceil(Math.max(...levels)/60)*60):Math.ceil(Math.max(...levels)/120)*120;
   const min=showNeed?Math.min(-60,Math.floor(Math.min(...levels)/60)*60):0;
@@ -105,10 +150,13 @@ function timeline(g,s,showNeed){
         const v=r[k]; total+=v;rect(bx,y(total),bw,v*scale,COLORS[k]);
       }
     }
-    if(chosen)g.dot(cx,t-12,3.3,"#fff");
-    const tip=showNeed?duration(gap(r,s.customNeed),true)+" vs. "+duration(s.customNeed??r.need):duration(r.sleep)+" asleep";
-    hit(cx-step/2,0,step,h,r,dateLabel(r.day)+" · "+tip);
+    if(showNeed){
+      if(chosen)g.dot(cx,t-12,3.3,"#fff");
+      const tip=duration(gap(r,s.customNeed),true)+" vs. "+duration(s.customNeed??r.need);
+      hit(cx-step/2,0,step,h,r,dateLabel(r.day)+" · "+tip);
+    }
   }
+  if(!showNeed)drawSleepTrend(g,s,x,y,step);
 }
 scenes.stages=(g,s)=>timeline(g,s,false);
 scenes.need=(g,s)=>timeline(g,s,true);

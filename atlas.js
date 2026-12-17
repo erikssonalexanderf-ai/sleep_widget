@@ -24,10 +24,10 @@ const icons={
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[k]+'"/></svg>';
 document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
 const views={
+  stages:["Sleep stages","Sleep stages","The orange line shows average time asleep over the last 7 days. It excludes awake time and nights without data.",365],
   landscape:["Landscape","Sleep landscape","Each column is one night. Height shows time asleep and colors show the stages.",56],
   orbit:["Orbit","Sleep orbit","Read clockwise from the top. Each spoke is one night, with longer spokes for more sleep.",365],
   calendar:["Calendar","Sleep calendar","Each square is a calendar day. Change the metric to explore different patterns.",365],
-  stages:["Sleep stages","Sleep stages","Each bar shows the time spent in each stage, plus time awake. Gaps mark missing nights.",365],
   compare:["Compare nights","Compare nights","Choose two dates to see how their sleep stages and scores differ.",365],
   mix:["Stage mix","Sleep stages by duration","Each bar shows average time in each stage. Nights are grouped by total sleep, rounded to the nearest hour.",365],
   weekdays:["Weekdays","Weekday consistency","The bars span the middle half of sleep durations for each day. Dots mark the median.",365],
@@ -36,14 +36,16 @@ const views={
   need:["Sleep need","Sleep vs. need","Bars show how far each night was above or below Garmin’s sleep need estimate.",56]
 };
 const list=Object.keys(views);
-$("navigation").innerHTML=list.map((k,i)=>(i===0||i===4?'<div class="eyebrow">'+(i===0?"Explore":"Patterns")+'</div>':"")+
-  '<a id="nav-'+k+'" href="#'+k+'">'+icon(k)+views[k][0]+(i===0?'<small>3D</small>':'')+'</a>').join("");
+const sections={stages:"Home",landscape:"Explore",compare:"Patterns"};
+$("navigation").innerHTML=list.map(k=>(sections[k]?'<div class="eyebrow">'+sections[k]+'</div>':"")+
+  '<a id="nav-'+k+'" href="#'+k+'">'+icon(k)+views[k][0]+(k==="landscape"?'<small>3D</small>':'')+'</a>').join("");
 $("mobileView").innerHTML=list.map(k=>'<option value="'+k+'">'+views[k][0]+(k==="landscape"?" · 3D":"")+'</option>').join("");
 $("mobileView").onchange=e=>location.hash=e.target.value;
 const tidy=items=>items.map(r=>({...r,day:dayNumber(r.date)})).filter(r=>valid(r.day)&&r.sleep>0).sort((a,b)=>a.day-b.day);
 let all=tidy(window.sleepNights||[]);
 const graph=$("graph");
-const state={key:"landscape",mode:"stages",order:"date",rows:[],focus:null,other:null,count:56,start:0};
+const state={key:"stages",mode:"stages",order:"date",rows:[],focus:null,other:null,count:365,start:0};
+document.documentElement.style.setProperty("--trend",COLORS.trend);
 // The user preference is local to this browser. Keep Garmin's values intact.
 const needKey="sleepAtlas.customNeedMinutes";
 function savedNeed(){
@@ -143,7 +145,7 @@ const hint=(k)=>({
   landscape:"Drag to rotate · Select a column to inspect a night",
   orbit:"Select a spoke to explore a night",
   calendar:"Select a day to see its breakdown",
-  stages:"Select a bar to explore a night",
+  stages:"Select a bar to compare that night with its 7-day average",
   need:"Select a bar to see sleep duration and the difference from your target",
   compare:"Time awake is separate from time asleep",
   mix:"Only nights with a complete set of sleep stages are included",
@@ -167,7 +169,8 @@ function configure(){
     $("hint").textContent=state.order==="date"?"Recorded nights in date order · Drag to rotate":"Drag to rotate · Use the arrows to step through ranks";
     if(state.order!=="date"&&mode==="score")$("subtitle").textContent="Nights are ordered by time asleep. Column heights and colors show sleep score.";
     string=mode==="stages"?leg(stages):swatch(scoreColor(40),"40 or lower")+swatch(scoreColor(70),"70")+swatch(scoreColor(100),"100");
-  }else if(key==="orbit"||key==="stages"||key==="mix")string=leg(key==="stages"?parts:stages);
+  }else if(key==="stages")string=leg(parts)+'<span class="trendKey">7-day moving average</span>';
+  else if(key==="orbit"||key==="mix")string=leg(stages);
   else if(key==="calendar"){
     tools=select("mode","Calendar metric",opts(["score","sleep",...parts]),mode);
     const range=mode==="score"?["≤40","100"]:mode==="sleep"?["≤4h","10h+"]:["0m",mode==="awake"?"1h+":"3h+"];
@@ -243,8 +246,10 @@ function showDetail(){
     const idx=rows.indexOf(r), total=r.deep+r.light+r.rem;
     const nav=(id,k,label,disabled)=>'<button class="icon" id="'+id+'" aria-label="'+label+'" title="'+label+'" '+(disabled?'disabled':'')+'>'+icon(k)+'</button>';
     const rank=key==="landscape"&&state.order!=="date";
+    const trend=key==="stages"?state.trend[r.day-state.start]:null;
     detail.innerHTML='<div class="nightHeading">'+eyebrow(rank?"Rank "+(idx+1)+" of "+rows.length:"Selected night")+'<div class="pairs">'+nav("prevNight","left",rank?"Previous rank":"Previous night",idx<=0)+nav("nextNight","right",rank?"Next rank":"Next night",idx>=rows.length-1)+'</div></div>'+
       '<h2>'+dateLabel(r.day,"week")+', '+new Date(r.day*DAY).getUTCFullYear()+'</h2><div class="metric"><div><div class="heroValue">'+duration(r.sleep)+'</div>Time asleep</div>'+score(r.score)+'</div>'+
+      (trend?metric('<span class="trendKey">7-day average</span>','<span class="trendValue">'+duration(trend.minutes)+'</span>'):"")+
       (hasStages(r)?'<div class="stack">'+stages.map(k=>'<span style="width:'+r[k]*100/total+'%;background:'+COLORS[k]+'"></span>').join("")+'</div>':'<hr>')+
       parts.map(k=>metric(swatch(COLORS[k],labels[k]),duration(r[k]))).join("")+
       '<hr>'+(key==="need"?metric(state.customNeed===null?"Garmin sleep need":"Your target",duration(state.customNeed??r.need))+metric("Difference",duration(gap(r,state.customNeed),true)):
@@ -278,6 +283,7 @@ function updatePeriod(){
   const end=lastDay()-offset;
   s.start=end-count+1;s.count=count;
   s.rows=all.filter(r=>r.day>=s.start&&r.day<=end);
+  s.trend=s.key==="stages"?sleepTrend(all,s.start,count):null;
   $("period").innerHTML=dateLabel(s.start,new Date(s.start*DAY).getUTCFullYear()!==new Date(end*DAY).getUTCFullYear()?"long":"short")+" – "+dateLabel(end,"long")+
     '<span>'+s.rows.length+' recorded '+(s.rows.length===1?"night":"nights")+'</span>';
   $("through").textContent="Data through "+dateLabel(lastDay(),"long");
@@ -303,7 +309,7 @@ function updatePeriod(){
 }
 function changeView(){
   if(needDialog.open)needDialog.close();
-  const raw=location.hash.slice(1),k=list.includes(raw)?raw:"landscape";
+  const raw=location.hash.slice(1),k=list.includes(raw)?raw:"stages";
   state.key=k;state.mode=({calendar:"score",recharge:"sleep"})[k]||"stages";
   const [,title,desc,days]=views[k];
   $("mobileView").value=k;
