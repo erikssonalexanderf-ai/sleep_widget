@@ -24,16 +24,16 @@ const icons={
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[k]+'"/></svg>';
 document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
 const views={
-  stages:["Sleep stages","Sleep stages","The orange line shows average time asleep over the last 7 days. It excludes awake time and nights without data.",365],
-  landscape:["Landscape","Sleep landscape","Each column is one night. Height shows time asleep and colors show the stages.",56],
-  orbit:["Orbit","Sleep orbit","Read clockwise from the top. Each spoke is one night, with longer spokes for more sleep.",365],
-  calendar:["Calendar","Sleep calendar","Each square is a calendar day. Change the metric to explore different patterns.",365],
-  compare:["Compare nights","Compare nights","Choose two dates to see how their sleep stages and scores differ.",365],
-  mix:["Stage mix","Sleep stages by duration","Each bar shows average time in each stage. Nights are grouped by total sleep, rounded to the nearest hour.",365],
-  weekdays:["Weekdays","Weekday consistency","The bars span the middle half of sleep durations for each day. Dots mark the median.",365],
-  "next-night":["Next night","The following night","Pick a row for the first night, then read across to see how long you slept the next night.",365],
-  recharge:["Recharge","Overnight recharge","Each dot is one night. Compare sleep measurements with the overnight change in Body Battery.",180],
-  need:["Sleep need","Sleep vs. need","Bars show how far each night was above or below Garmin’s sleep need estimate.",56]
+  stages:["Sleep stages","Sleep stages","The orange line shows average time asleep over the last 7 days. It excludes awake time and nights without data."],
+  landscape:["Landscape","Sleep landscape","Each column is one night. Height shows time asleep and colors show the stages."],
+  orbit:["Orbit","Sleep orbit","Read clockwise from the top. Each spoke is one night, with longer spokes for more sleep."],
+  calendar:["Calendar","Sleep calendar","Each square is a calendar day. Change the metric to explore different patterns."],
+  compare:["Compare nights","Compare nights","Choose two dates to see how their sleep stages and scores differ."],
+  mix:["Stage mix","Sleep stages by duration","Each bar shows average time in each stage. Nights are grouped by total sleep, rounded to the nearest hour."],
+  weekdays:["Weekdays","Weekday consistency","The bars span the middle half of sleep durations for each day. Dots mark the median."],
+  "next-night":["Next night","The following night","Pick a row for the first night, then read across to see how long you slept the next night."],
+  recharge:["Recharge","Overnight recharge","Each dot is one night. Compare sleep measurements with the overnight change in Body Battery."],
+  need:["Sleep need","Sleep vs. need","Bars show how far each night was above or below Garmin’s sleep need estimate."]
 };
 const list=Object.keys(views);
 const sections={stages:"Home",landscape:"Explore",compare:"Patterns"};
@@ -44,7 +44,7 @@ $("mobileView").onchange=e=>location.hash=e.target.value;
 const tidy=items=>items.map(r=>({...r,day:dayNumber(r.date)})).filter(r=>valid(r.day)&&r.sleep>0).sort((a,b)=>a.day-b.day);
 let all=tidy(window.sleepNights||[]);
 const graph=$("graph");
-const state={key:"stages",mode:"stages",order:"date",rows:[],focus:null,other:null,count:365,start:0};
+const state={key:"stages",mode:"stages",order:"date",rows:[],focus:null,other:null,count:0,start:0};
 document.documentElement.style.setProperty("--trend",COLORS.trend);
 // The user preference is local to this browser. Keep Garmin's values intact.
 const needKey="sleepAtlas.customNeedMinutes";
@@ -131,12 +131,12 @@ function showExtremes(){
     state.focus=i?state.longest:state.shortest;render();block.children[i].focus();
   });
 }
-let kit,offset=0,periodChosen=false,compareFrom=null;
+let kit,offset=0,compareFrom=null;
 const params=new URLSearchParams(location.search);
 if(orderOptions.some(([id])=>id===params.get("sort")))state.order=params.get("sort");
-if([...$("range").options].some(o=>o.value===params.get("range"))){
-  $("range").value=params.get("range");
-  periodChosen=true;
+const requestedRange=params.get("range")||"all";
+if([...$("range").options].some(o=>o.value===requestedRange)){
+  $("range").value=requestedRange;
   const n=Number(params.get("offset"));
   if(Number.isSafeInteger(n)&&n>0)offset=n;
 }
@@ -207,6 +207,9 @@ function configure(){
   };
 }
 function paint(){
+  // Grow long calendars vertically so individual days remain legible on phones.
+  const blocks=state.key==="calendar"?calendarLayout(graph.clientWidth,state).blocks:0;
+  graph.parentElement.style.minHeight=blocks>2?(blocks*124+8)+"px":"";
   kit=canvasKit(graph);
   if(!state.rows.length){
     kit.text("No recorded sleep in this period",kit.w/2,kit.h/2);
@@ -276,16 +279,30 @@ function findSimilar(r){
   const diff=t=>Math.abs(r.sleep-t.sleep);
   return state.rows.filter(t=>t!==r).sort((a,b)=>diff(a)-diff(b)||Math.abs(b.score-r.score)-Math.abs(a.score-r.score))[0];
 }
+// Calendar-month windows end on the chosen night, including leap years.
+function shiftMonths(day,n){
+  const d=new Date(day*DAY), year=d.getUTCFullYear(), month=d.getUTCMonth()+n;
+  const last=new Date(Date.UTC(year,month+1,0)).getUTCDate();
+  return Date.UTC(year,month,Math.min(last,d.getUTCDate()))/DAY;
+}
+function selectedPeriod(range,first,last,daysBack){
+  if(range==="all")return [first,last];
+  const months=range==="18m"?18:range==="2y"?24:0;
+  const oldestEnd=months?shiftMonths(first-1,months):first+Number(range)-1;
+  const end=Math.min(last,Math.max(oldestEnd,last-daysBack));
+  const start=months?shiftMonths(end,-months)+1:end-Number(range)+1;
+  return [end===oldestEnd?first:Math.max(first,start),end];
+}
 function updatePeriod(){
-  const s=state, span=lastDay()-all[0].day+1;
-  const count=$("range").value==="all"?span:Number($("range").value);
-  offset=clamp(offset,0,Math.max(0,lastDay()-all[0].day+1-count));
-  const end=lastDay()-offset;
-  s.start=end-count+1;s.count=count;
+  const s=state;
+  const [start,end]=selectedPeriod($("range").value,all[0].day,lastDay(),offset);
+  const count=end-start+1;
+  offset=lastDay()-end;
+  s.start=start;s.count=count;
   s.rows=all.filter(r=>r.day>=s.start&&r.day<=end);
   s.trend=s.key==="stages"?sleepTrend(all,s.start,count):null;
   $("period").innerHTML=dateLabel(s.start,new Date(s.start*DAY).getUTCFullYear()!==new Date(end*DAY).getUTCFullYear()?"long":"short")+" – "+dateLabel(end,"long")+
-    '<span>'+s.rows.length+' recorded '+(s.rows.length===1?"night":"nights")+'</span>';
+    '<span>'+s.rows.length+(s.rows.length===all.length?"":" of "+all.length)+' recorded nights</span>';
   $("through").textContent="Data through "+dateLabel(lastDay(),"long");
   $("latest").hidden=offset===0;$("forward").disabled=offset===0;$("back").disabled=s.start<=all[0].day;
   s.focus=s.rows.at(-1);
@@ -311,7 +328,7 @@ function changeView(){
   if(needDialog.open)needDialog.close();
   const raw=location.hash.slice(1),k=list.includes(raw)?raw:"stages";
   state.key=k;state.mode=({calendar:"score",recharge:"sleep"})[k]||"stages";
-  const [,title,desc,days]=views[k];
+  const [,title,desc]=views[k];
   $("mobileView").value=k;
   $("title").innerHTML=title+(k==="landscape"?'<span class="tag">3D</span>':"");
   document.title=title+" · Sleep Atlas";
@@ -320,13 +337,16 @@ function changeView(){
   $("camera").hidden=k!=="landscape";graph.classList.toggle("orbit3d",k==="landscape");
   graph.setAttribute("aria-label",title+". "+desc+(["compare","next-night","weekdays","mix"].includes(k)?"":" Left and right keys select recorded nights."));
   list.forEach(id=>{const a=$("nav-"+id);if(id===k)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
-  if(!periodChosen){$("range").value=days;offset=0}
   updatePeriod();
   if(window.scrollY>100)window.scrollTo(0,0);
 }
-$("range").onchange=()=>{periodChosen=true;offset=0;updatePeriod()};
-$("back").onclick=()=>{periodChosen=true;offset+=state.count;updatePeriod()};
-$("forward").onclick=()=>{offset-=state.count;updatePeriod()};
+$("range").onchange=()=>{offset=0;updatePeriod()};
+$("back").onclick=()=>{offset+=state.count;updatePeriod()};
+$("forward").onclick=()=>{
+  const months=$("range").value==="18m"?18:$("range").value==="2y"?24:0;
+  offset=months?lastDay()-shiftMonths(lastDay()-offset,months):offset-state.count;
+  updatePeriod();
+};
 $("latest").onclick=()=>{offset=0;updatePeriod()};
 function stepNight(n){
   const {rows,focus,key}=state;
@@ -397,7 +417,13 @@ $("reload").onclick=()=>{
   source.onload=()=>{
     source.remove();btn.disabled=false;
     if(!window.sleepNights?.length)return;
-    all=tidy(window.sleepNights);offset=0;updatePeriod();
+    const fresh=tidy(window.sleepNights);
+    const days=new Set(fresh.map(r=>r.day));
+    if(all.some(r=>!days.has(r.day))){
+      $("status").textContent="The new file is missing nights. Kept the full history in this tab.";
+      return;
+    }
+    all=fresh;offset=0;updatePeriod();
     $("status").textContent="Loaded data through "+dateLabel(lastDay(),"long");
   };
   source.onerror=()=>{source.remove();btn.disabled=false;alert("Could not reload data. Check your connection and try again.")};

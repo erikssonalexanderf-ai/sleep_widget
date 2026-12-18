@@ -7,6 +7,8 @@ const names=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 const dateLabel=(day,style="short") => new Date(day*DAY).toLocaleDateString("en-US", {
   timeZone:"UTC",month:"short",day:"numeric",...(style==="long"?{year:"numeric"}:style==="week"?{weekday:"short"}:{})
 });
+const monthYear=new Intl.DateTimeFormat("en-US",{month:"short",year:"2-digit",timeZone:"UTC"});
+const axisDate=(day,count)=>count>365?monthYear.format(day*DAY).replace(" "," ’"):dateLabel(day);
 const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
 const valid=Number.isFinite;
 const mean=values=>values.length?values.reduce((a,b)=>a+b,0)/values.length:null;
@@ -134,7 +136,7 @@ function timeline(g,s,showNeed){
   const ticks=Math.min(count,Math.max(2,Math.floor((right-left)/82)));
   for(let i=0;i<ticks;i++){
     const offset=Math.round(i*(count-1)/(ticks-1));
-    text(dateLabel(start+offset),clamp(left+step*(offset+.5),left+8,right-18),b+18,"#aab9d7","center",11);
+    text(axisDate(start+offset,count),clamp(left+step*(offset+.5),left+8,right-18),b+18,"#aab9d7","center",11);
   }
   const bw=clamp(step*.77,Math.min(1,step),48);
   for(const r of rows){
@@ -153,7 +155,7 @@ function timeline(g,s,showNeed){
     if(showNeed){
       if(chosen)g.dot(cx,t-12,3.3,"#fff");
       const tip=duration(gap(r,s.customNeed),true)+" vs. "+duration(s.customNeed??r.need);
-      hit(cx-step/2,0,step,h,r,dateLabel(r.day)+" · "+tip);
+      hit(cx-step/2,0,step,h,r,dateLabel(r.day,"long")+" · "+tip);
     }
   }
   if(!showNeed)drawSleepTrend(g,s,x,y,step);
@@ -204,7 +206,7 @@ scenes.orbit=(g,s)=>{
   const slots=Math.min(count,w<440?6:10);
   for(let i=0;i<slots;i++){
     const index=Math.floor(i*count/slots),a=angle(start+index);
-    text(dateLabel(start+index),cx+(R+19)*Math.cos(a),cy+(R+16)*Math.sin(a),"#bac7e1","center",11);
+    text(axisDate(start+index,count),cx+(R+19)*Math.cos(a),cy+(R+16)*Math.sin(a),"#bac7e1","center",11);
   }
   rows.forEach(r=>{
     const a=angle(r.day);
@@ -219,19 +221,23 @@ scenes.orbit=(g,s)=>{
       g.line(cx+(inner-4)*Math.cos(a),cy+(inner-4)*Math.sin(a),cx+(radius(total)+6)*Math.cos(a),cy+(radius(total)+6)*Math.sin(a),"#fff",1.7);
       g.dot(cx+(radius(total)+5)*Math.cos(a),cy+(radius(total)+5)*Math.sin(a),3,"#fff");
     }
-    hits.push({row:r,tip:dateLabel(r.day)+" · "+duration(r.sleep),test:(u,v)=>{
+    hits.push({row:r,tip:dateLabel(r.day,"long")+" · "+duration(r.sleep),test:(u,v)=>{
       const dist=Math.hypot(u-cx,v-cy);
       return dist>=inner-4 && dist<=R+5 && Math.abs(Math.atan2(Math.sin(Math.atan2(v-cy,u-cx)-a),Math.cos(Math.atan2(v-cy,u-cx)-a)))<=Math.PI/count;
     }});
   });
-  text(dateLabel(s.focus.day),cx,cy-12,"#b7c6e1","center",11);
+  text(dateLabel(s.focus.day,count>365?"long":"short"),cx,cy-12,"#b7c6e1","center",11);
   text(duration(s.focus.sleep),cx,cy+10,"#f3f6ff","center",clamp(inner*.31,14,27),600);
 };
-scenes.calendar=(g,s)=>{
-  const {w,h,text,rect,hit}=g,{start,count,rows,mode}=s;
+function calendarLayout(w,{start,count}){
   const origin=start-weekday(start),weeks=Math.ceil((start+count-origin)/7);
   const blocks=Math.ceil(weeks/Math.max(13,Math.floor((w-50)/14)));
-  const cols=Math.ceil(weeks/blocks),bh=(h-8)/blocks;
+  const cols=Math.ceil(weeks/blocks);
+  return {origin,blocks,cols};
+}
+scenes.calendar=(g,s)=>{
+  const {w,h,text,rect,hit}=g,{start,count,rows,mode}=s;
+  const {origin,blocks,cols}=calendarLayout(w,s),bh=(h-8)/blocks;
   const cell=Math.min((w-54)/cols,(bh-23)/7),left=(w-cols*cell)/2+14;
   const size=Math.max(2,cell-Math.min(4,cell*.17));
   const colorBase=mode==="score"?40:mode==="sleep"?240:0;
@@ -240,12 +246,13 @@ scenes.calendar=(g,s)=>{
   for(let i=0;i<blocks;i++){
     const top=i*bh+(bh-7*cell)/2+12;
     names.forEach((name,j)=>{if(cell>=15||j%3===0)text(name,left-7,top+(j+.5)*cell,"#a8b7d6","right",11)});
-    let lastMark=-100;
+    let lastMark=-100,lastLabel="";
     for(let x=0;x<cols;x++){
       const mon=origin+(i*cols+x)*7,px=left+x*cell;
       if(mon>=start+count)continue;
-      if(px-lastMark>57&&px<w-42){
-        text(dateLabel(Math.max(mon,start)),px,top-12,"#b6c3dd","left",11);lastMark=px;
+      const label=axisDate(Math.max(mon,start),count);
+      if(px-lastMark>57&&px<w-42&&label!==lastLabel){
+        text(label,px,top-12,"#b6c3dd","left",11);lastMark=px;lastLabel=label;
       }
       names.forEach((_,j)=>{
         const day=mon+j;if(day<start||day>=start+count)return;
@@ -256,7 +263,7 @@ scenes.calendar=(g,s)=>{
         const pad=(cell-size)/2;
         rect(px+pad,py+pad,size,size,color,cell*.15);
         if(cell>40&&valid(v))text(mode==="score"?num(v):num(v/60*10)/10+"h",px+cell/2,py+cell/2,pct>.52&&mode!=="deep"?"#0e1923":"#fff","center",11,600);
-        hit(px,py,cell,cell,row,dateLabel(day)+" · "+(valid(v)?fmt(mode,v):"No record"));
+        hit(px,py,cell,cell,row,dateLabel(day,"long")+" · "+(valid(v)?fmt(mode,v):"No record"));
       });
     }
   }
@@ -330,7 +337,7 @@ scenes.recharge=(g,s)=>{
   for(const r of rows){
     const px=x(r[key]/f),py=y(r.charge);
     dot(px,py,rows.length>150?3.7:5,scoreColor(r.score)+"b0");
-    hits.push({row:r,tip:dateLabel(r.day)+" · "+fmt(key,r[key])+" · "+r.charge+" points",dist:(u,v)=>Math.hypot(u-px,v-py),test:(u,v)=>Math.hypot(u-px,v-py)<12});
+    hits.push({row:r,tip:dateLabel(r.day,"long")+" · "+fmt(key,r[key])+" · "+r.charge+" points",dist:(u,v)=>Math.hypot(u-px,v-py),test:(u,v)=>Math.hypot(u-px,v-py)<12});
   }
   if(rows.includes(s.focus)){
     const px=x(s.focus[key]/f),py=y(s.focus.charge);
