@@ -6,27 +6,35 @@
   <meta name="theme-color" content="#0b0e19">
   <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="referrer" content="no-referrer">
-  <title>Sleep stages · Sleep Atlas</title>
-  <link rel="icon" href="moon.svg" type="image/svg+xml">
+  <title>Sleep stages · Garmin Atlas</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="atlas.css?v=4">
-  <script defer src="data.js?v=5"></script>
+  <link rel="stylesheet" href="training.css?v=6">
+  <script defer src="data.js?v=6"></script>
+  <script defer src="training.js?v=6"></script>
   <script defer src="charts.js?v=5"></script>
-  <script defer src="landscape.js?v=2"></script>
-  <script defer src="atlas.js?v=5"></script>
+  <script defer src="landscape.js?v=6"></script>
+  <script defer src="training-views.js?v=6"></script>
+  <script defer src="atlas.js?v=6"></script>
 </head>
 <body>
   <header>
     <div class="shell top">
-      <a class="brand" href="#stages"><img width="38" height="38" alt="" src="moon.svg">Sleep Atlas</a>
+      <a class="brand" href="#stages"><img width="38" height="38" alt="" src="mark.svg">Garmin Atlas</a>
+      <div class="sections" aria-label="Sections">
+        <a href="#stages" id="tabSleep"><span data-icon="moon"></span>Sleep</a>
+        <a href="#volume" id="tabSport"><span data-icon="volume"></span>Training</a>
+        <a href="#recovery" id="tabRest"><span data-icon="recovery"></span>Recovery</a>
+      </div>
       <div class="topActions">
         <div id="through"></div>
         <button class="icon" data-icon="refresh" id="reload" aria-label="Reload published data" title="Reload published data"></button>
-        <a class="hrv" href="https://erikssonalexanderf-ai.github.io/hrv-widget/">HRV <span data-icon="external"></span></a>
+
       </div>
     </div>
   </header>
   <div class="shell layout">
-    <nav aria-label="Sleep graphs" id="navigation"></nav>
+    <nav aria-label="Atlas graphs" id="navigation"></nav>
     <main>
       <div class="mobileNav"><select id="mobileView" aria-label="Choose graph"></select></div>
       <div class="heading">
@@ -79,7 +87,7 @@
         <button id="copy" class="textButton"><span data-icon="link"></span>Copy graph link</button>
         <span id="status" role="status"></span>
       </footer>
-      <noscript>Enable JavaScript to view your sleep graphs.</noscript>
+      <noscript>Enable JavaScript to view the charts.</noscript>
     </main>
   </div>
   <dialog id="needDialog" aria-labelledby="needTitle">
@@ -101,9 +109,9 @@
     </form>
   </dialog>
   <dialog id="instructions">
-    <h2>Update all sleep charts</h2>
-    <p>On your PC, open Control Center → Health → <strong>Update sleep charts</strong>. This gets new nights from Garmin and publishes all recorded sleep history to this public site.</p>
-    <p>After GitHub Pages finishes publishing, use the refresh icon at the top of this page to load the new data. The date shows the latest recorded night.</p>
+    <h2>Update Garmin Atlas</h2>
+    <p>On your PC, run <strong>Update Garmin Atlas.cmd</strong> in Control_Center or choose <strong>Update Atlas</strong> on the Health page. This syncs Garmin and publishes sleep, workouts, HRV and daily measurements to public GitHub Pages.</p>
+    <p>After GitHub Pages finishes publishing, use the refresh icon at the top of this page to load the new data. The timeline adds completed days and keeps previous imports.</p>
     <form method="dialog"><button>Got it</button></form>
   </dialog>
 </body>

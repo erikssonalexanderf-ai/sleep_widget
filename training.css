@@ -1,0 +1,44 @@
+header .top{gap:26px}
+.topActions{margin-left:auto}
+.sections{display:flex;gap:5px;align-items:center;background:#11182c;border:1px solid #29324b;border-radius:12px;padding:4px}
+.sections a{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#abb9d5;padding:8px 16px;border-radius:8px}
+.sections a:hover{background:#222943;color:white}
+.sections a[aria-current]{color:#dfd8ff;background:#332e57}
+.sections a svg{width:16px;height:16px}
+.sections a:not(:first-child)[aria-current]{background:#163c46;color:#89eee3}
+body.training{--accent:#72dfd5;background:radial-gradient(ellipse at 54% 0%,#132438 0,transparent 54%),var(--bg)}
+.training nav [aria-current=page]{background:#183840;color:#8ee9e1}
+.training .stat svg,.training aside .link,.training .mobileNav select{color:#82e3dd}
+.training nav a small,.training .tag{background:#174352;color:#8be3ea}
+.training #detail .metric{gap:6px}
+.training #detail .metric b{text-align:right}
+.training .heroValue{color:#edf5ff}
+.training #detail .unit{font-size:12px;color:#b1bdd7;margin:0 0 12px}
+.training .metric span{overflow-wrap:anywhere}
+.training .figure{background:radial-gradient(ellipse at 48% 54%,#172940 0%,#101a2e 60%,#101627 93%)}
+.training #tools select{max-width:100%}
+.training .progress{background:#293653;border-radius:5px;height:5px;overflow:hidden;margin-bottom:4px}
+.training .progress div{height:100%;border-radius:5px}
+.training .stat strong{overflow-wrap:anywhere}
+.training #summary{grid-template-columns:repeat(4,minmax(0,1fr))}
+.training #tools{max-width:100%}
+aside .link+.link{margin-top:0;padding-top:10px}
+.training #legend small{font-size:12px;color:#a9bad5}
+.training .pairTitle{color:#a8b5d0;font-size:12px}
+@media(min-width:1061px){
+ .training .layout{grid-template-columns:200px minmax(0,1fr)}
+ .training nav a{gap:10px;padding-inline:10px}
+}
+@media(max-width:950px){header .top{gap:10px}.sections a{padding:8px 11px}.brand{font-size:20px}.topActions{gap:4px}#through{font-size:12px}}
+@media(max-width:800px){
+ .training #summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ header .top{flex-wrap:wrap;height:auto;padding-block:12px}
+ .sections{order:3;width:100%;justify-content:center}
+ .sections a{flex:1;justify-content:center}
+ .mobileNav{margin-bottom:12px}
+ .layout{padding-top:12px}
+ #through{display:block}
+ .training #detail{padding:18px}
+}
+@media(max-width:520px){#through{display:none}.sections a{font-size:12px;gap:5px;padding:7px 3px}.training #tools select{font-size:12px;padding:6px}.training .stat strong{font-size:19px}}
+@media(max-width:350px){.sections svg{display:none}.stat{padding:9px}.training .stat strong{font-size:17px}}

@@ -24,7 +24,8 @@ scenes.landscape=(g,s)=>{
   const a=Math.sin(camera.yaw),b=Math.cos(camera.yaw);
   const cp=Math.cos(camera.pitch),sp=Math.sin(camera.pitch);
   const sx=Math.sign(a)||1,sz=Math.sign(b)||1;
-  const maxHours=Math.max(10,Math.ceil(Math.max(...s.rows.map(r=>r.sleep))/60));
+  const scaleSpec=s.scaleSpec;
+  const maxHours=scaleSpec?scaleSpec.max:Math.max(10,Math.ceil(Math.max(...s.rows.map(r=>r.sleep))/60));
   const wall=clamp(Math.max(width,depth)*.41,1.85,11);
   const footprint=width*Math.abs(b)+depth*Math.abs(a);
   const vertical=(width*Math.abs(a)+depth*Math.abs(b))*sp+wall*cp;
@@ -47,7 +48,7 @@ scenes.landscape=(g,s)=>{
   }
   // Graticule on the two rear faces, with a vertical scale.
   const backX=-width/2*sx,backZ=-depth/2*sz;
-  const levels=s.mode==="score"?[0,25,50,75,100]:[0,2,4,6,8,10,12].filter(v=>v<=maxHours);
+  const levels=scaleSpec?scaleSpec.levels:s.mode==="score"?[0,25,50,75,100]:[0,2,4,6,8,10,12].filter(v=>v<=maxHours);
   const unit=wall/(s.mode==="score"?100:maxHours);
   c.save();
   for(const level of levels){
@@ -56,8 +57,8 @@ scenes.landscape=(g,s)=>{
     c.setLineDash(level?[3,4]:[]);
     ray(l,rear,"#3a4865");ray(r,rear,"#3a4865");
     const p=l[0]<r[0]?l:r;
-    if(!tight&&scale*unit*(s.mode==="score"?25:2)*cp>14)
-      text(level+(s.mode==="score"?"":"h"),p[0]-9,p[1],"#96a6c6","right",10);
+    if(!tight&&scale*unit*(levels[1]-levels[0])*cp>14)
+      text(scaleSpec?scaleSpec.tick(level):level+(s.mode==="score"?"":"h"),p[0]-9,p[1],"#96a6c6","right",10);
   }
   c.setLineDash([]);
   c.shadowColor="#020517aa";c.shadowBlur=23;c.shadowOffsetY=12;
@@ -73,7 +74,7 @@ scenes.landscape=(g,s)=>{
     // Stage totals are rounded by Garmin. Scale them to the measured duration
     // so the height is consistent with the duration order down to the second.
     const sum=row.deep+row.light+row.rem;
-    const segments=s.mode==="score"?[[row.score,scoreColor(row.score)]]:
+    const segments=scaleSpec?scaleSpec.parts(row):s.mode==="score"?[[row.score,scoreColor(row.score)]]:
       (hasStages(row)?stages.map(k=>[row.sleep/60*row[k]/sum,COLORS[k]]):[[row.sleep/60,COLORS.sleep]]);
     let y=0,cap="#607492";
     for(const [value,color] of segments){
@@ -98,7 +99,7 @@ scenes.landscape=(g,s)=>{
       marker=point(x,z,y);
     }
     const prefix=s.order==="date"?"":"#"+(index+1)+" · ";
-    hits.push({row,index,tip:prefix+dateLabel(row.day,"long")+" · "+duration(row.sleep)+" · Score "+num(row.score),test:(u,v)=>{
+    hits.push({row,index,tip:scaleSpec?prefix+scaleSpec.tip(row):prefix+dateLabel(row.day,"long")+" · "+duration(row.sleep)+" · Score "+num(row.score),test:(u,v)=>{
       let inside=false;
       for(let i=0,j=outline.length-1;i<outline.length;j=i++){
         const [xi,yi]=outline[i],[xj,yj]=outline[j];

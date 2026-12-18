@@ -1,6 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const icons={
+  ...training.icons,
   settings:"M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
   landscape:"M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7 5l9 5",
   orbit:"M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0M5 12C-6 24 18 16 22 7c1-3-2-3-6-2",
@@ -35,11 +36,24 @@ const views={
   recharge:["Recharge","Overnight recharge","Each dot is one night. Compare sleep measurements with the overnight change in Body Battery."],
   need:["Sleep need","Sleep vs. need","Bars show how far each night was above or below Garmin’s sleep need estimate."]
 };
+const sleepList=Object.keys(views);
+Object.assign(views,training.views);
 const list=Object.keys(views);
-const sections={stages:"Home",landscape:"Explore",compare:"Patterns"};
-$("navigation").innerHTML=list.map(k=>(sections[k]?'<div class="eyebrow">'+sections[k]+'</div>':"")+
-  '<a id="nav-'+k+'" href="#'+k+'">'+icon(k)+views[k][0]+(k==="landscape"?'<small>3D</small>':'')+'</a>').join("");
-$("mobileView").innerHTML=list.map(k=>'<option value="'+k+'">'+views[k][0]+(k==="landscape"?" · 3D":"")+'</option>').join("");
+const is3d=k=>k==="landscape"||k==="terrain";
+const sportView=k=>Object.hasOwn(training.views,k);
+function navigate(k){
+  const sport=sportView(k);
+  document.body.classList.toggle("training",sport);
+  const active=!sport?"tabSleep":training.group(k)==="Recovery"?"tabRest":"tabSport";
+  for(const a of document.querySelectorAll(".sections a")){
+    if(a.id===active)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");
+  }
+  const sections=sport?{volume:"Training",efficiency:"Running",recovery:"Recovery"}:{stages:"Home",landscape:"Explore",compare:"Patterns"};
+  const menu=sport?Object.keys(training.views):sleepList;
+  $("navigation").innerHTML=menu.map(id=>(sections[id]?'<div class="eyebrow">'+sections[id]+'</div>':"")+
+    '<a id="nav-'+id+'" href="#'+id+'"'+(id===k?' aria-current="page"':'')+'>'+icon(id)+views[id][0]+(is3d(id)?'<small>3D</small>':'')+'</a>').join("");
+  $("mobileView").innerHTML=["Sleep","Training","Running","Recovery"].map(group=>'<optgroup label="'+group+'">'+list.filter(id=>(sportView(id)?training.group(id):"Sleep")===group).map(id=>'<option value="'+id+'">'+views[id][0]+(is3d(id)?" · 3D":"")+'</option>').join("")+'</optgroup>').join("");
+}
 $("mobileView").onchange=e=>location.hash=e.target.value;
 const tidy=items=>items.map(r=>({...r,day:dayNumber(r.date)})).filter(r=>valid(r.day)&&r.sleep>0).sort((a,b)=>a.day-b.day);
 let all=tidy(window.sleepNights||[]);
@@ -140,7 +154,7 @@ if([...$("range").options].some(o=>o.value===requestedRange)){
   const n=Number(params.get("offset"));
   if(Number.isSafeInteger(n)&&n>0)offset=n;
 }
-const lastDay=()=>all.at(-1).day;
+const lastDay=()=>sportView(state.key)?training.bounds(state.key)[1]:all.at(-1).day;
 const hint=(k)=>({
   landscape:"Drag to rotate · Select a column to inspect a night",
   orbit:"Select a spoke to explore a night",
@@ -207,6 +221,10 @@ function configure(){
   };
 }
 function paint(){
+  if(sportView(state.key)){
+    graph.parentElement.style.minHeight=training.height(graph.clientWidth);
+    kit=canvasKit(graph);training.paint(kit);return;
+  }
   // Grow long calendars vertically so individual days remain legible on phones.
   const blocks=state.key==="calendar"?calendarLayout(graph.clientWidth,state).blocks:0;
   graph.parentElement.style.minHeight=blocks>2?(blocks*124+8)+"px":"";
@@ -257,10 +275,13 @@ function showDetail(){
       parts.map(k=>metric(swatch(COLORS[k],labels[k]),duration(r[k]))).join("")+
       '<hr>'+(key==="need"?metric(state.customNeed===null?"Garmin sleep need":"Your target",duration(state.customNeed??r.need))+metric("Difference",duration(gap(r,state.customNeed),true)):
         metric("Body Battery gain",valid(r.charge)?(r.charge>0?"+":"")+r.charge:"—")+metric("Sleep stress",num(r.stress)))+
-      links("compare","Compare this night");
+      links("compare","Compare this night")+
+      (window.atlasData?links("recovery","Training & recovery"):"");
     $("prevNight").onclick=()=>{stepNight(-1);$("prevNight").focus()};
     $("nextNight").onclick=()=>{stepNight(1);$("nextNight").focus()};
     detail.querySelector("a").onclick=()=>{compareFrom=r};
+    const recoveryLink=detail.querySelector('[href="#recovery"]');
+    if(recoveryLink)recoveryLink.onclick=()=>{state.linkedDay=r.day};
   }
 }
 function summary(){
@@ -273,6 +294,10 @@ function summary(){
   ].map(([ic,label,value])=>'<div class="stat"><label>'+icon(ic)+label+'</label><strong>'+value+'</strong></div>').join("");
 }
 function render(){
+  if(sportView(state.key)){
+    $("extremes").hidden=true;$("tip").hidden=true;
+    training.detail();paint();return;
+  }
   $("tip").hidden=true;showExtremes();showDetail();paint();
 }
 function findSimilar(r){
@@ -295,17 +320,26 @@ function selectedPeriod(range,first,last,daysBack){
 }
 function updatePeriod(){
   const s=state;
-  const [start,end]=selectedPeriod($("range").value,all[0].day,lastDay(),offset);
+  s.pinned=false;
+  const first=sportView(s.key)?training.bounds(s.key)[0]:all[0].day;
+  if(valid(s.linkedDay)){
+    const [lo,hi]=selectedPeriod($("range").value,first,lastDay(),offset);
+    if(s.linkedDay<lo||s.linkedDay>hi)offset=Math.max(0,lastDay()-s.linkedDay);
+  }
+  const [start,end]=selectedPeriod($("range").value,first,lastDay(),offset);
   const count=end-start+1;
   offset=lastDay()-end;
   s.start=start;s.count=count;
-  s.rows=all.filter(r=>r.day>=s.start&&r.day<=end);
+  const sport=sportView(s.key);
+  s.rows=sport?[]:all.filter(r=>r.day>=s.start&&r.day<=end);
   s.trend=s.key==="stages"?sleepTrend(all,s.start,count):null;
   $("period").innerHTML=dateLabel(s.start,new Date(s.start*DAY).getUTCFullYear()!==new Date(end*DAY).getUTCFullYear()?"long":"short")+" – "+dateLabel(end,"long")+
     '<span>'+s.rows.length+(s.rows.length===all.length?"":" of "+all.length)+' recorded nights</span>';
   $("through").textContent="Data through "+dateLabel(lastDay(),"long");
-  $("latest").hidden=offset===0;$("forward").disabled=offset===0;$("back").disabled=s.start<=all[0].day;
-  s.focus=s.rows.at(-1);
+  $("latest").hidden=offset===0;$("forward").disabled=offset===0;$("back").disabled=s.start<=first;
+  if(sport){training.prepare(start,end);render();return}
+  s.focus=s.rows.find(r=>r.day===s.linkedDay)??s.rows.at(-1);
+  delete s.linkedDay;
   orderLandscape();
   if(s.key==="compare"&&s.focus){
     if(s.rows.includes(compareFrom))s.focus=compareFrom;
@@ -327,16 +361,18 @@ function updatePeriod(){
 function changeView(){
   if(needDialog.open)needDialog.close();
   const raw=location.hash.slice(1),k=list.includes(raw)?raw:"stages";
+  if(kit&&k!==state.key&&($("range").value==="all"||k==="battery"||state.key==="battery"))offset=0;
+  navigate(k);
   state.key=k;state.mode=({calendar:"score",recharge:"sleep"})[k]||"stages";
   const [,title,desc]=views[k];
   $("mobileView").value=k;
-  $("title").innerHTML=title+(k==="landscape"?'<span class="tag">3D</span>':"");
-  document.title=title+" · Sleep Atlas";
+  $("title").innerHTML=title+(is3d(k)?'<span class="tag">3D</span>':"");
+  document.title=title+" · Garmin Atlas";
   $("subtitle").textContent=desc;
   $("hint").textContent=hint(k);
-  $("camera").hidden=k!=="landscape";graph.classList.toggle("orbit3d",k==="landscape");
+  $("camera").hidden=!is3d(k);graph.classList.toggle("orbit3d",is3d(k));
   graph.setAttribute("aria-label",title+". "+desc+(["compare","next-night","weekdays","mix"].includes(k)?"":" Left and right keys select recorded nights."));
-  list.forEach(id=>{const a=$("nav-"+id);if(id===k)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
+  if(sportView(k))graph.setAttribute("aria-label",title+". "+desc+" Select using the arrow keys.");
   updatePeriod();
   if(window.scrollY>100)window.scrollTo(0,0);
 }
@@ -349,6 +385,7 @@ $("forward").onclick=()=>{
 };
 $("latest").onclick=()=>{offset=0;updatePeriod()};
 function stepNight(n){
+  if(sportView(state.key)){training.step(n);return}
   const {rows,focus,key}=state;
   if(["compare","weekdays","next-night","mix"].includes(key))return;
   const next=rows[rows.indexOf(focus)+n];if(next){state.focus=next;render()}
@@ -368,9 +405,13 @@ const tip=$("tip");
 function pick(e,select){
   const bounds=graph.getBoundingClientRect(),x=e.clientX-bounds.left,y=e.clientY-bounds.top;
   const matches=kit.hits.filter(d=>d.test(x,y));
-  const h=state.key==="recharge"?matches.sort((a,b)=>a.dist(x,y)-b.dist(x,y))[0]:matches.at(-1);
-  if(select&&h?.row){state.focus=h.row;render()}
-  graph.style.cursor=state.key==="landscape"?"":h?.row?"pointer":"";
+  const h=matches.length&&matches[0].dist?matches.sort((a,b)=>a.dist(x,y)-b.dist(x,y))[0]:matches.at(-1);
+  const follow=state.key==="recovery"||state.key==="battery";
+  if(follow&&select)state.pinned=!!h?.row&&(!state.pinned||state.focus!==h.row);
+  if(h?.row&&(select||follow&&!state.pinned)&&state.focus!==h.row){
+    state.focus=h.row;render();
+  }
+  graph.style.cursor=is3d(state.key)?"":h?.row?"pointer":"";
   tip.hidden=!h||(select&&!!h.row);
   if(tip.hidden)return;
   tip.textContent=h.tip;
@@ -387,7 +428,7 @@ graph.onpointermove=e=>{
   if(drag){
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
     if(Math.hypot(dx,dy)>4)drag.moved=true;
-    if(drag.moved&&state.key==="landscape"){
+    if(drag.moved&&is3d(state.key)){
       tip.hidden=true;camera.yaw=drag.yaw-dx*.009;
       camera.pitch=clamp(drag.pitch+dy*.007,.12,1.48);paint();return;
     }
@@ -405,30 +446,34 @@ $("copy").onclick=async()=>{
   target.searchParams.set("range",$("range").value);
   if(offset)target.searchParams.set("offset",offset);
   if(state.key==="landscape")target.searchParams.set("sort",state.order);
+  if(sportView(state.key))training.copy(target.searchParams);
   const url=target.href;
   try{await navigator.clipboard.writeText(url);$("status").textContent="Graph link copied"}
   catch{window.prompt("Copy graph link",url)}
 };
-$("reload").onclick=()=>{
+$("reload").onclick=async()=>{
   if(location.protocol==="file:"){location.reload();return}
   const btn=$("reload");btn.disabled=true;
-  const source=document.createElement("script");
-  source.src="data.js?refresh="+Date.now();
-  source.onload=()=>{
-    source.remove();btn.disabled=false;
-    if(!window.sleepNights?.length)return;
-    const fresh=tidy(window.sleepNights);
-    const days=new Set(fresh.map(r=>r.day));
-    if(all.some(r=>!days.has(r.day))){
-      $("status").textContent="The new file is missing nights. Kept the full history in this tab.";
-      return;
-    }
+  function loadFile(path){
+    return new Promise((resolve,reject)=>{
+      const script=document.createElement("script");
+      script.src=path+"?refresh="+Date.now();
+      script.onload=()=>{script.remove();resolve()};
+      script.onerror=()=>{script.remove();reject(new Error("Could not fetch "+path))};
+      document.head.append(script);
+    });
+  }
+  try{
+    await Promise.all([loadFile("data.js"),loadFile("training.js")]);
+    const fresh=tidy(window.sleepNights), days=new Set(fresh.map(r=>r.day));
+    if(all.some(r=>!days.has(r.day)))throw Error("Incomplete sleep history");
+    training.load(window.atlasData);
     all=fresh;offset=0;updatePeriod();
-    $("status").textContent="Loaded data through "+dateLabel(lastDay(),"long");
-  };
-  source.onerror=()=>{source.remove();btn.disabled=false;alert("Could not reload data. Check your connection and try again.")};
-  document.head.append(source);
+    $("status").textContent="Loaded the latest published charts";
+  }catch(err){$("status").textContent=err.message+". Please try again."}
+  finally{btn.disabled=false}
 };
+training.load(window.atlasData);
 if(all.length){
   changeView();
   window.addEventListener("hashchange",changeView);
