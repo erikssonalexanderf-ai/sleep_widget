@@ -1,0 +1,47 @@
+#syncGarmin {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  padding:0 13px;height:36px;white-space:nowrap;line-height:1;
+  background:#163c46;border:1px solid #28606a;border-radius:10px;
+  color:#96f2e5;font-size:13px;font-weight:650;
+}
+#syncGarmin svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+#syncGarmin:hover:not(:disabled){background:#20515b;border-color:#479394}
+#syncGarmin:disabled {opacity:.65;cursor:progress}
+#syncPanel[hidden] {display:none}
+.syncBox {
+  display:flex;align-items:center;gap:14px;margin:16px 0 0;padding:14px 18px;
+  background:#102834;border:1px solid #28505a;border-radius:14px;font-size:13px;
+}
+.syncBox div {flex:1;line-height:1.5;color:#b9ccde}
+.syncBox strong {display:block;font-size:14px;color:#95ebda}
+#syncPanel[data-stage="info"] strong{color:#ffd195}
+#syncPanel[data-stage="waiting"] strong::before{
+  content:"";display:inline-block;width:7px;height:7px;margin:0 9px 2px 0;
+  background:currentColor;border-radius:50%;box-shadow:0 0 0 4px #95ebda18;
+}
+#syncStop {background:#20374c;border:1px solid #34546a;color:#e0ebff;padding:8px 12px;border-radius:8px;font-size:13px}
+#syncStop:hover {background:#295069}
+.readout .distanceSport {width:auto;max-width:100%;font-size:12px;height:32px;padding-block:0}
+.kmEquation {color:#ffb472;font-size:13px;line-height:1.5;margin:9px 0;font-variant-numeric:tabular-nums}
+.kmBreakdown .metric {padding-block:5px;font-size:13px}
+.kmBreakdown .metric span{white-space:normal;line-height:1.35}
+.kmBreakdown .metric b{white-space:nowrap}
+@media(min-width:801px) and (max-width:1160px),(max-width:620px){#through{display:none}}
+@media(min-width:801px) and (max-width:890px){
+  .sections a{padding-inline:7px}
+  header .top{gap:8px}
+  .sections a svg{display:none}
+}
+@media(max-width:620px){
+  .syncBox{flex-wrap:wrap;gap:9px 15px}
+  .syncBox div{flex-basis:100%}
+  #syncGarmin {padding-inline:10px;font-size:12px;gap:5px}
+}
+@media(max-width:390px){
+  #syncGarmin svg{display:none}
+  #syncGarmin{padding-inline:8px;height:32px}
+  header .top{gap:6px}
+  header .brand{font-size:15px;gap:5px}
+  header .brand img{width:28px;height:28px}
+  .topActions{gap:2px}
+}

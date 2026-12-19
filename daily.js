@@ -17,7 +17,7 @@ const daily=(()=>{
     "training-time":["minutes","Training hours","hours","#52d2d1","sports","clock",
       "Daily training volume in hours, colored by sport. Days without a workout count as zero."],
     "distance":["km","Distance","km","#78baff","bar","efficiency",
-      "Daily distance across all activities, in kilometres."],
+      "Bars show daily distance. The orange line averages each day and the six days before it. Rest days count as zero."],
     "ascent":["ascent","Ascent","m","#ebb275","bar","terrain",
       "Total elevation gained each day. Days with incomplete elevation readings are left blank."],
     "sessions":["sessions","Activities","", "#ab9cff","bar","calendar",
@@ -50,7 +50,7 @@ const daily=(()=>{
     if(unit==="min")return duration(n);
     if(unit==="hours")return Number((n/60).toFixed(2))+" h";
     const digits=unit==="km"?2:avg||k==="training-load"?1:0;
-    return n.toLocaleString("en-US",{maximumFractionDigits:digits})+(unit?" "+unit:"");
+    return n.toLocaleString("en-US",{maximumFractionDigits:digits})+(unit?" "+unit:"")+(k==="distance"&&avg?"/day":"");
   };
   function legend(k,rows,raw=true){
     if(!raw)return "";
@@ -60,6 +60,24 @@ const daily=(()=>{
   }
   let cached,firstDay;
   function reset(){cached=null}
+  let distanceSport=new URLSearchParams(location.search).get("distanceSport")||"all";
+  let sportList=[["all","All sports"]];
+  function setSports(list){
+    sportList=list;
+    if(!list.some(([id])=>id===distanceSport))distanceSport="all";
+    reset();
+  }
+  function copySport(params){
+    if(distanceSport!=="all")params.set("distanceSport",distanceSport);
+  }
+  function distanceControl(onChange){
+    const input=document.createElement("select");
+    input.className="distanceSport";input.setAttribute("aria-label","Distance by sport");
+    for(const [id,label] of sportList)input.add(new Option(label,id));
+    input.value=distanceSport;
+    input.onchange=()=>{distanceSport=input.value;reset();onChange()};
+    return input;
+  }
   function build(nights,source){
     const sessions=new Map();
     for(const a of source?.sessions||[]){
@@ -69,16 +87,18 @@ const daily=(()=>{
     }
     const sleep=new Map(nights.map(n=>[n.day,n]));
     const dates=[...sleep.keys(),...sessions.keys(),...Object.keys(source?.health||{}).map(dayNumber)];
-    const first=Math.min(...dates),last=Math.max(...dates);
+    const first=Math.min(...dates),last=Math.max(...dates,dayNumber(source?.updated||"")||0);
     const firstActivity=Math.min(...sessions.keys());
     const lastActivity=Math.max(...sessions.keys(),dayNumber(source?.updated||"")||0);
-    const history=[];
+    const history=[],matches=training.sportFilter(distanceSport);
     for(let day=first;day<=last;day++){
       const date=iso(day),acts=sessions.get(day)||[];
       const available=day>=firstActivity&&day<=lastActivity;
       const sum=key=>available&&acts.every(a=>valid(a[key]))?acts.reduce((v,a)=>v+a[key],0):null;
-      const seconds=sum("sec"),meters=sum("meters");
-      const row={day,date,...sleep.get(day),...source?.health?.[date],acts,
+      const seconds=sum("sec"),totalMeters=sum("meters"),distanceActs=acts.filter(matches);
+      const meters=available&&distanceActs.every(a=>valid(a.meters))?distanceActs.reduce((v,a)=>v+a.meters,0):null;
+      const row={day,date,...sleep.get(day),...source?.health?.[date],acts,distanceActs,
+        totalKm:valid(totalMeters)?totalMeters/1000:null,
         load:sum("load"),minutes:valid(seconds)?seconds/60:null,timeParts:training.timeParts(acts),km:valid(meters)?meters/1000:null,
         ascent:sum("climb"),sessions:available?acts.length:null,means:{},counts:{}};
       history.push(row);
@@ -87,8 +107,14 @@ const daily=(()=>{
       const week=history.slice(-7);
       for(const {field} of Object.values(meta)){
         const samples=week.map(d=>d[field]).filter(valid);
-        row.means[field]=mean(samples);
         row.counts[field]=samples.length;
+        if(field==="km"){
+          // Sum every session first. Never turn a partial week or a missing
+          // measurement into a seven-day average. Round for display only.
+          row.weekKm=samples.length===7?samples.reduce((sum,km)=>sum+km,0):null;
+          row.means.km=valid(row.weekKm)?row.weekKm/7:null;
+          row.activeDays=samples.filter(km=>km>0).length;
+        }else row.means[field]=mean(samples);
       }
     }
     return history;
@@ -130,6 +156,8 @@ const daily=(()=>{
   }
   function tip(k,r){
     const {field,name}=meta[k];
+    if(k==="distance")return dayText(r.day)+"\n"+sportList.find(([id])=>id===distanceSport)[1]+"   "+formatted(k,r.km)+
+      "\n7-day total   "+formatted(k,r.weekKm)+"\n7-day average   "+formatted(k,r.means.km,true)+"  ·  "+r.counts.km+"/7 days";
     return dayText(r.day)+"\n"+name+"   "+formatted(k,r[field])+
       "\n7-day average   "+formatted(k,r.means[field],true)+"  ·  "+r.counts[field]+"/7 days"+
       (k==="overnight-hrv"?"\nGarmin range   "+hrvRange.bounds(r)+"  ·  "+hrvRange.status(r,r.means.hrv).label:"");
@@ -238,6 +266,8 @@ const daily=(()=>{
     return '<div class="readingLabel">'+swatch(color,name)+'</div>'+
       '<div class="heroValue">'+formatted(k,a[field])+'</div>'+
       metric('<span class="trendKey" style="--trend:'+(mark?.color||COLORS.trend)+'">7-day average</span>','<span class="trendValue" style="color:'+(mark?.color||"#ff9b46")+'">'+formatted(k,a.means[field],true)+'</span>')+
+      (k==="distance"?metric("7-day total",formatted(k,a.weekKm))+
+        '<div class="kmEquation">'+(valid(a.weekKm)?formatted(k,a.weekKm)+" ÷ 7 days = "+formatted(k,a.means.km,true):"Waiting for 7 complete days")+'</div>':"")+
       (mark?metric("Garmin range",hrvRange.bounds(a))+'<div class="rangeFlag" style="color:'+mark.color+'">'+mark.label+'</div>':"")+
       '<div class="coverage">'+count+(count===1?" day":" days")+" recorded · "+dateLabel(a.day-6)+" – "+dateLabel(a.day)+"</div>";
   }
@@ -250,9 +280,19 @@ const daily=(()=>{
         (k==="resting-hr"?metric("Garmin baseline",hrvRange.bounds(a)):"")+
         (k==="overnight-hrv"?metric("Resting heart rate",formatted("resting-hr",a.rest)):metric("Overnight HRV",formatted("overnight-hrv",a.hrv)))+
         metric("Time asleep",duration(a.sleep))+link("hrv","Open HRV status");
+    }else if(k==="distance"){
+      const week=range(a.day-6,a.day);
+      const breakdown=week.map(r=>{
+        const sports=[...new Set(r.distanceActs.filter(x=>x.meters>0).map(x=>training.label(x.sport)))];
+        return metric(dateLabel(r.day)+(sports.length?" · "+sports.join(", "):""),formatted(k,r.km));
+      }).join("");
+      html+='<div class="kmBreakdown">'+breakdown+'</div>'+
+        (valid(a.weekKm)&&a.activeDays?'<hr>'+metric("Days with distance",a.activeDays+" of 7")+
+          metric("Avg. on those days",formatted(k,a.weekKm/a.activeDays,true)):"")+
+        links("volume","See training volume");
     }else if(k==="training-load"||trainingDays.includes(k)){
       html+=metric("Activities",num(a.sessions))+metric("Training time",duration(a.minutes))+
-        metric("Distance",formatted("distance",a.km))+
+        metric("Distance",formatted("distance",a.totalKm))+
         a.acts.map(r=>metric(r.sport.replaceAll("_"," ").replace(/^./,s=>s.toUpperCase()),duration(r.sec/60))).join("")+
         links("volume","See training volume");
     }else{
@@ -285,10 +325,10 @@ const daily=(()=>{
     const rawLegend=legend(first,items,mode!=="mean")+(pair?legend(other,items,mode!=="mean"):"");
     const lineLegend=mode==="daily"?"":(hasHRV?hrvRange.legend(items,"HRV 7-day average"):"")+
       (!hasHRV||pair?trendKey:"");
-    return {items,initial:recorded.at(-1),stats,caption:"Selected day",
+    return {items,hasDistance:[first,other].includes("distance"),initial:recorded.at(-1),stats,caption:"Selected day",
       count:pair?items.length+" days":recorded.length+" readings",
       legend:rawLegend+(band?swatch(hrvRange.colors.boundary,"Garmin baseline"):"")+lineLegend,
-      hint:"Select a date or use the arrow keys. "+(mode!=="daily"?"The average uses available readings from that day and the six days before it.":"Gaps indicate missing readings."),
+      hint:"Select a date or use the arrow keys. "+([first,other].includes("distance")?"Distance uses seven calendar days, including zero-distance days.":mode!=="daily"?"The average uses available readings from that day and the six days before it.":"Gaps indicate missing readings."),
       height:()=>pair?580:425,
       detail:r=>statDetails(first,r)+(pair?"<hr>"+statDetails(other,r)+
         "<hr>"+metric("Time asleep",duration(r.sleep))+metric("Sleep score",num(r.score))+
@@ -304,5 +344,5 @@ const daily=(()=>{
     return (r.sleep?'<a class="link" href="#stages" data-day="'+r.day+'">See sleep stages'+icon("right")+"</a>":"")+
       (window.atlasData?.curves?.[r.date]?.[0]?.some(valid)?'<a class="link" href="#battery" data-day="'+r.day+'">Explore the full day'+icon("right")+"</a>":"");
   }
-  return {meta,ids,recovery,trainingDays,sleepDays,is,views,iso,dayText,formatted,legend,tip,plot,range,reset,model,build};
+  return {meta,ids,recovery,trainingDays,sleepDays,is,views,iso,dayText,formatted,legend,tip,plot,range,reset,model,build,setSports,distanceControl,copySport};
 })();

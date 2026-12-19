@@ -485,30 +485,44 @@ $("copy").onclick=async()=>{
   if(state.key==="landscape")target.searchParams.set("sort",state.order);
   if(sportView(state.key))training.copy(target.searchParams);
   if(state.key==="dashboard")dashboard.copy(target.searchParams);
+  if(["dashboard","distance","recovery"].includes(state.key))daily.copySport(target.searchParams);
   const url=target.href;
   const label=state.key==="dashboard"?"Dashboard":"Graph";
   try{await navigator.clipboard.writeText(url);$("status").textContent=label+" link copied"}
   catch{window.prompt("Copy "+label.toLowerCase()+" link",url)}
 };
+async function sha256(text){
+  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,"0")).join("");
+}
+async function refreshPublished(receipt,signal){
+  const stamp=Date.now();
+  async function read(path,prefix,expected){
+    const response=await fetch(path+"?refresh="+stamp,{cache:"no-store",signal});
+    if(!response.ok)throw Error("Could not fetch "+path);
+    const source=(await response.text()).replace(/\r\n?/g,"\n");
+    if(receipt&&await sha256(source)!==expected)throw Error("Waiting for published files");
+    const data=source.replace(/^\/\/[^\n]*\n/,"").trim();
+    if(!data.startsWith(prefix))throw Error("Unexpected chart file");
+    return JSON.parse(data.slice(prefix.length).replace(/;$/,""));
+  }
+  const [nights,workouts]=await Promise.all([
+    read("data.js","window.sleepNights = ",receipt?.sleep),
+    read("training.js","window.atlasData = ",receipt?.training)
+  ]);
+  if(signal?.aborted)return;
+  const fresh=tidy(nights),days=new Set(fresh.map(r=>r.day));
+  if(!fresh.length||all.some(r=>!days.has(r.day)))throw Error("Incomplete sleep history");
+  training.load(workouts);
+  window.atlasData=workouts;window.sleepNights=nights;
+  all=fresh;daily.reset();offset=0;updatePeriod();
+  $("status").textContent="Loaded the latest published charts";
+}
 $("reload").onclick=async()=>{
   if(location.protocol==="file:"){location.reload();return}
   const btn=$("reload");btn.disabled=true;
-  function loadFile(path){
-    return new Promise((resolve,reject)=>{
-      const script=document.createElement("script");
-      script.src=path+"?refresh="+Date.now();
-      script.onload=()=>{script.remove();resolve()};
-      script.onerror=()=>{script.remove();reject(new Error("Could not fetch "+path))};
-      document.head.append(script);
-    });
-  }
   try{
-    await Promise.all([loadFile("data.js"),loadFile("training.js")]);
-    const fresh=tidy(window.sleepNights), days=new Set(fresh.map(r=>r.day));
-    if(all.some(r=>!days.has(r.day)))throw Error("Incomplete sleep history");
-    training.load(window.atlasData);
-    all=fresh;daily.reset();offset=0;updatePeriod();
-    $("status").textContent="Loaded the latest published charts";
+    await refreshPublished();
   }catch(err){$("status").textContent=err.message+". Please try again."}
   finally{btn.disabled=false}
 };

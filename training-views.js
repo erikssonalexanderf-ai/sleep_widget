@@ -65,10 +65,11 @@ const training=(()=>{
     }
     if(raw.sessions.length<sessions.length)throw Error("Incomplete workout history");
     daily.reset();data=raw;
-    sessions=raw.sessions.map(a=>({...a,day:dayNumber(a.date),count:1,run:/running|track_run|trail_run|treadmill/.test(a.sport)}));
+    sessions=raw.sessions.map(a=>({...a,day:dayNumber(a.date),count:1,run:isRun(a)}));
     const counts={};
     for(const r of sessions)counts[r.sport]=(counts[r.sport]||0)+1;
     sports=Object.keys(counts).sort((a,b)=>counts[b]-counts[a]);
+    daily.setSports([["all","All sports"],["runs","All running"],...sports.map(k=>[k,label(k)])]);
     colors=Object.fromEntries(sports.map((k,i)=>[k,palette[i%palette.length]]));
     curves=Object.keys(data.curves).filter(d=>data.curves[d][0].some(valid)).sort().map(dayNumber);
   }
@@ -76,7 +77,8 @@ const training=(()=>{
     if(!sessions.length)return [all[0].day,all.at(-1).day];
     if(k==="battery"&&curves.length)return [curves[0],curves.at(-1)];
     const health=Object.keys(data.health).sort();
-    return [Math.min(all[0].day,sessions[0].day,dayNumber(health[0])),Math.max(all.at(-1).day,sessions.at(-1).day,dayNumber(health.at(-1)))];
+    const lastSync=k==="dashboard"||k==="recovery"||daily.trainingDays.includes(k)?dayNumber(data.updated)||0:0;
+    return [Math.min(all[0].day,sessions[0].day,dayNumber(health[0])),Math.max(lastSync,all.at(-1).day,sessions.at(-1).day,dayNumber(health.at(-1)))];
   }
   function choice(id,caption,pairs,fallback){
     const bag=settings[state.key]??={};
@@ -89,7 +91,8 @@ const training=(()=>{
   const choices=obj=>Object.entries(obj);
   const sportKey=arr=>sports.filter(k=>arr.some(a=>a.sport===k)).map(k=>swatch(colors[k],label(k))).join("");
   const sportPick=()=>choice("sport","Sport",[["all","All sports"],["runs","All running"],...sports.map(k=>[k,label(k)])]);
-  const sportFilter=k=>r=>k==="all"||(k==="runs"?r.run:r.sport===k);
+  const isRun=r=>/running|track_run|trail_run|treadmill/.test(r.sport);
+  const sportFilter=k=>r=>k==="all"||(k==="runs"?isRun(r):r.sport===k);
   function prepare(a,b){
     from=a;to=b;options=[];
     const k=state.key,source=sessions.filter(r=>r.day>=a&&r.day<=b);
@@ -113,6 +116,10 @@ const training=(()=>{
     pending=null;query.delete("day");
     $("period").innerHTML=rangeText(a,b)+"<span>"+(model.count??(rows.length+" activities"))+"</span>";
     $("tools").innerHTML=options.map(o=>o.html).join("");
+    if(model.hasDistance)$("tools").prepend(daily.distanceControl(()=>{
+      state.linkedDay=state.focus?.day;
+      updatePeriod();$("tools").querySelector(".distanceSport")?.focus();
+    }));
     if(daily.is(k))dashboard.pinControl(k);
     for(const {id} of options){
       $("opt-"+id).onchange=e=>{
@@ -612,5 +619,5 @@ const training=(()=>{
     return (sports||[]).filter(k=>totals.has(k)).map(k=>[totals.get(k),colors[k]]);
   }
   const timeLegend=days=>sports?sportKey(days.flatMap(a=>a.acts)):"";
-  return {views,icons,group,load,bounds,prepare,detail,paint,height,step,copy,timeParts,timeLegend};
+  return {views,icons,group,load,bounds,prepare,detail,paint,height,step,copy,timeParts,timeLegend,label,sportFilter};
 })();

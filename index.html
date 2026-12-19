@@ -11,15 +11,17 @@
   <link rel="stylesheet" href="atlas.css?v=4">
   <link rel="stylesheet" href="training.css?v=7">
   <link rel="stylesheet" href="dashboard.css?v=8">
-  <script defer src="data.js?v=6"></script>
-  <script defer src="training.js?v=6"></script>
+  <link rel="stylesheet" href="sync.css?v=9">
+  <script defer src="data.js?v=9"></script>
+  <script defer src="training.js?v=9"></script>
   <script defer src="charts.js?v=5"></script>
   <script defer src="landscape.js?v=6"></script>
   <script defer src="hrv-range.js?v=8"></script>
-  <script defer src="daily.js?v=8"></script>
-  <script defer src="training-views.js?v=8"></script>
-  <script defer src="dashboard.js?v=8"></script>
-  <script defer src="atlas.js?v=7"></script>
+  <script defer src="daily.js?v=9"></script>
+  <script defer src="training-views.js?v=9"></script>
+  <script defer src="dashboard.js?v=9"></script>
+  <script defer src="atlas.js?v=9"></script>
+  <script defer src="sync.js?v=9"></script>
 </head>
 <body>
   <header>
@@ -33,11 +35,19 @@
       </div>
       <div class="topActions">
         <div id="through"></div>
+        <button type="button" id="syncGarmin" title="Sync and publish from the configured Windows PC"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18a5 5 0 0 1-1-9.9A7 7 0 0 1 18.5 9a4.5 4.5 0 0 1-.5 9M12 12v10m-4-6 4-4 4 4"/></svg>Sync Garmin</button>
         <button class="icon" data-icon="refresh" id="reload" aria-label="Reload published data" title="Reload published data"></button>
 
       </div>
     </div>
   </header>
+  <div class="shell" id="syncPanel" hidden>
+    <div class="syncBox">
+      <div role="status" aria-live="polite"><strong id="syncTitle"></strong><span id="syncNote"></span></div>
+      <button type="button" id="syncHelp" class="textButton">Help</button>
+      <button type="button" id="syncStop">Stop waiting</button>
+    </div>
+  </div>
   <div class="shell layout">
     <nav aria-label="Atlas graphs" id="navigation"></nav>
     <main>
@@ -150,8 +160,9 @@
   </dialog>
   <dialog id="instructions">
     <h2>Update Garmin Atlas</h2>
-    <p>On your PC, run <strong>Update Garmin Atlas.cmd</strong> in Control_Center or choose <strong>Update Atlas</strong> on the Health page. This syncs Garmin and publishes sleep, workouts, HRV and daily measurements to public GitHub Pages.</p>
-    <p>After GitHub Pages finishes publishing, use the refresh icon at the top of this page to load the new data. The timeline adds completed days and keeps previous imports.</p>
+    <p>Sync your watch with Garmin Connect first. On the configured Windows PC, choose <strong>Sync Garmin</strong>, allow the browser to open Garmin Atlas and confirm <strong>Sync &amp; publish</strong>. Control Center can stay closed.</p>
+    <p>This updates the local sleep and HRV databases and publishes your sleep, workouts and daily measurements to public GitHub Pages. The timeline adds completed days. Leave this tab open to see the charts refresh.</p>
+    <p>If the window doesn’t open, run <strong>Update Garmin Atlas.cmd</strong> in Control_Center. On any device, the refresh icon loads the latest published charts.</p>
     <form method="dialog"><button>Got it</button></form>
   </dialog>
 </body>

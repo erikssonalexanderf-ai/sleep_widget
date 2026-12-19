@@ -225,6 +225,10 @@ const dashboard=(()=>{
       root.querySelector(".meanValue").textContent=avg;
       root.querySelector(".readout").title=daily.tip(id,focus);
       let txt=name+" · "+daily.dayText(focus.day)+" · "+value+" · 7-day average "+avg;
+      if(id==="distance"){
+        root.querySelector(".weekDistance").textContent=daily.formatted(id,focus.weekKm);
+        txt=daily.tip(id,focus);
+      }
       if(id==="overnight-hrv"){
         const mark=hrvRange.status(focus,focus.means.hrv);
         root.style.setProperty("--trend",mark.color);
@@ -256,7 +260,8 @@ const dashboard=(()=>{
       meta.type==="stages"||hours?daily.legend(id,items):"";
     const range=isHRV?'<span class="rangeBounds"><span>Lower <b class="lowerBound"></b></span><span>Upper <b class="upperBound"></b></span></span>':"";
     const times=hours?items.map(r=>r.minutes).filter(valid):[];
-    const total=hours&&times.length?'<span class="periodHours">Period total <b>'+daily.formatted(id,times.reduce((v,n)=>v+n,0))+'</b></span>':"";
+    const total=id==="distance"?'<span class="periodHours">7-day total <b class="weekDistance"></b></span>':
+      hours&&times.length?'<span class="periodHours">Period total <b>'+daily.formatted(id,times.reduce((v,n)=>v+n,0))+'</b></span>':"";
     root.innerHTML='<div class="cardTop"><a class="cardHeading" href="#'+id+'" aria-label="Open '+meta.name+' chart">'+
       title(id)+icon("external")+'</a><span class="asOf"></span>'+
       '<button type="button" class="icon maximize" aria-label="Full screen" title="Full screen">'+icon("wide")+'</button></div>'+
@@ -266,6 +271,10 @@ const dashboard=(()=>{
       '<div class="cardPlot"><canvas tabindex="0"></canvas></div>'+(key?'<div class="stageKey">'+key+'</div>':"");
     const canvas=root.querySelector("canvas"),toggle=root.querySelector(".maximize");
     const card={id,root,canvas,toggle};
+    if(id==="distance")root.querySelector(".readout").append(daily.distanceControl(()=>{
+      items=daily.range(items[0].day,items.at(-1).day);
+      state.rows=items;card.plot=null;choose(selected.day);
+    }));
     toggle.onclick=()=>expanded?collapse():expand(card);
     root.querySelector("a").onclick=()=>{state.linkedDay=selected.day};
     const at=e=>{
