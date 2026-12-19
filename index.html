@@ -9,22 +9,26 @@
   <title>Sleep stages · Garmin Atlas</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="atlas.css?v=4">
-  <link rel="stylesheet" href="training.css?v=6">
+  <link rel="stylesheet" href="training.css?v=7">
+  <link rel="stylesheet" href="dashboard.css?v=7">
   <script defer src="data.js?v=6"></script>
   <script defer src="training.js?v=6"></script>
   <script defer src="charts.js?v=5"></script>
   <script defer src="landscape.js?v=6"></script>
-  <script defer src="training-views.js?v=6"></script>
-  <script defer src="atlas.js?v=6"></script>
+  <script defer src="daily.js?v=7"></script>
+  <script defer src="training-views.js?v=7"></script>
+  <script defer src="dashboard.js?v=7"></script>
+  <script defer src="atlas.js?v=7"></script>
 </head>
 <body>
   <header>
     <div class="shell top">
       <a class="brand" href="#stages"><img width="38" height="38" alt="" src="mark.svg">Garmin Atlas</a>
       <div class="sections" aria-label="Sections">
+        <a href="#dashboard" id="tabBoard"><span data-icon="dashboard"></span>Dashboard</a>
         <a href="#stages" id="tabSleep"><span data-icon="moon"></span>Sleep</a>
         <a href="#volume" id="tabSport"><span data-icon="volume"></span>Training</a>
-        <a href="#recovery" id="tabRest"><span data-icon="recovery"></span>Recovery</a>
+        <a href="#overnight-hrv" id="tabRest"><span data-icon="recovery"></span>Recovery</a>
       </div>
       <div class="topActions">
         <div id="through"></div>
@@ -39,6 +43,7 @@
       <div class="mobileNav"><select id="mobileView" aria-label="Choose graph"></select></div>
       <div class="heading">
         <h1 id="title">Sleep stages</h1>
+        <button type="button" id="customize" aria-haspopup="dialog" hidden><span data-icon="settings"></span>Customize</button>
         <div class="range">
           <button id="back" class="icon" data-icon="left" aria-label="Earlier period" title="Earlier period"></button>
           <select id="range" aria-label="Date range">
@@ -55,7 +60,21 @@
         </div>
       </div>
       <p id="subtitle"></p>
-      <div class="panel">
+      <section id="board" aria-label="Dashboard" hidden>
+        <div id="boardBar">
+          <div class="dateControl">
+            <button class="icon" id="prevDate" data-icon="left" aria-label="Previous date"></button>
+            <label class="datePick"><span data-icon="calendar"></span><span id="chosenDate"></span>
+              <input id="boardDate" type="date" aria-label="Dashboard date">
+            </label>
+            <button class="icon" id="nextDate" data-icon="right" aria-label="Next date"></button>
+          </div>
+          <span id="boardPeriod"></span>
+          <span class="trendKey">7-day average</span>
+        </div>
+        <div id="boardCards"></div>
+      </section>
+      <div class="panel" id="chartPanel">
         <div class="period">
           <span id="period"></span>
           <span id="tools"></span>
@@ -90,6 +109,25 @@
       <noscript>Enable JavaScript to view the charts.</noscript>
     </main>
   </div>
+  <dialog id="layoutDialog" aria-labelledby="layoutTitle">
+    <form id="layoutForm">
+      <div class="editorTop">
+        <div class="editorHeading"><h2 id="layoutTitle">Customize dashboard</h2><button type="button" class="icon" data-icon="close" id="closeLayout" aria-label="Cancel dashboard changes"></button></div>
+        <p>Choose charts, change their order and set their width. Your layout stays in this browser.</p>
+        <label class="homeCheck"><input type="checkbox" id="boardHome">Open my dashboard at startup</label>
+      </div>
+      <div class="editorBody">
+        <div class="editorLabel">On your dashboard <span id="layoutCount"></span></div>
+        <div id="included"></div>
+        <div id="available"></div>
+      </div>
+      <div class="editorBottom">
+        <button type="button" id="restoreLayout">Reset layout</button>
+        <button type="button" id="cancelLayout">Cancel</button>
+        <button type="submit" id="saveLayout">Save layout</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="needDialog" aria-labelledby="needTitle">
     <form id="needForm">
       <h2 id="needTitle">Adjust sleep need</h2>

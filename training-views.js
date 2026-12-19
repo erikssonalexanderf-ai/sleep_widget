@@ -8,11 +8,12 @@ const training=(()=>{
     efficiency:["Efficiency","Running efficiency","Each circle is a run. Faster grade-adjusted pace is higher on the chart. Larger circles mean longer runs."],
     records:["Best splits","Running progression","Track the fastest split Garmin recorded in each run. The step line follows your best time to date."],
     mechanics:["Mechanics","Running mechanics","Choose two running measurements to compare across the same sessions. Each panel has its own scale."],
-    recovery:["Training & recovery","Training & recovery","Line up training load with overnight HRV, resting heart rate, sleep and Body Battery gain. Sleep is dated by wake-up day."],
+    ...daily.views,
+    recovery:["Compare metrics","Compare metrics","Choose two daily measurements. Select a date to compare both readings and their seven-day averages."],
     hrv:["HRV status","HRV status","Explore Garmin’s nightly HRV status, monthly balance and training load. Choose Trend for your personal baseline."],
     battery:["Body Battery","Daily Body Battery","Follow your day in 15-minute averages. Compare another day’s Body Battery on the same 24-hour clock."]
   };
-  const group=k=>["hrv","recovery","battery"].includes(k)?"Recovery":["records","efficiency","mechanics"].includes(k)?"Running":"Training";
+  const group=k=>daily.sleepDays.includes(k)?"Sleep":daily.trainingDays.includes(k)?"Training":daily.is(k)?"Recovery":["hrv","recovery","battery"].includes(k)?"Recovery":["records","efficiency","mechanics"].includes(k)?"Running":"Training";
   const icons={
     volume:"M3 20h18M5 16v-5m5 5V5m5 11V9m5 7V3",zones:"M3 17h18M4 13h14M5 9h10M6 5h6",
     terrain:"m3 7 9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7 5l9 5",
@@ -63,7 +64,7 @@ const training=(()=>{
       return;
     }
     if(raw.sessions.length<sessions.length)throw Error("Incomplete workout history");
-    data=raw;
+    daily.reset();data=raw;
     sessions=raw.sessions.map(a=>({...a,day:dayNumber(a.date),count:1,run:/running|track_run|trail_run|treadmill/.test(a.sport)}));
     const counts={};
     for(const r of sessions)counts[r.sport]=(counts[r.sport]||0)+1;
@@ -92,9 +93,16 @@ const training=(()=>{
   function prepare(a,b){
     from=a;to=b;options=[];
     const k=state.key,source=sessions.filter(r=>r.day>=a&&r.day<=b);
-    const builders={volume,zones,terrain,effect:()=>scatter(false),efficiency:()=>scatter(true),mechanics,records,recovery,hrv,battery};
+    const builders={volume,zones,terrain,effect:()=>scatter(false),efficiency:()=>scatter(true),mechanics,records,hrv,battery};
     rows=source;
-    model=sessions.length?builders[k]():{items:[],empty:"Training data unavailable. Reload the published data."};
+    const trends=daily.is(k)||k==="recovery";
+    if(k==="recovery"&&state.pairFrom){
+      const bag=settings.recovery??={};
+      bag.first=state.pairFrom;
+      if(bag.first===bag.second)delete bag.second;
+      delete state.pairFrom;
+    }
+    model=trends?daily.model(k,a,b,choice):sessions.length?builders[k]():{items:[],empty:"Training data unavailable. Reload the published data."};
     state.rows=model.items;
     const target=state.linkedDay??pending??dayNumber(query.get("day")||"");
     const index=query.has("item")?Number(query.get("item")):-1;
@@ -105,10 +113,11 @@ const training=(()=>{
     pending=null;query.delete("day");
     $("period").innerHTML=rangeText(a,b)+"<span>"+(model.count??(rows.length+" activities"))+"</span>";
     $("tools").innerHTML=options.map(o=>o.html).join("");
+    if(daily.is(k))dashboard.pinControl(k);
     for(const {id} of options){
       $("opt-"+id).onchange=e=>{
         settings[k][id]=e.target.value;
-        if(["unit","color","load","display","second","first","overlay"].includes(id))pending=state.focus?.day;
+        if(["unit","color","load","display","second","first","overlay","baseline"].includes(id))pending=state.focus?.day;
         updatePeriod();$("opt-"+id)?.focus();
       };
     }
@@ -131,6 +140,7 @@ const training=(()=>{
     el.querySelectorAll("[data-day]").forEach(a=>a.onclick=()=>{
       const d=+a.dataset.day;
       state.linkedDay=d;
+      if(a.hash==="#recovery"&&daily.is(state.key))state.pairFrom=state.key;
       if(a.hash==="#battery"){(settings.battery??={}).day=iso(d);offset=0}
     });
   }
@@ -465,67 +475,9 @@ const training=(()=>{
         axis(g,l,r,h-14,to-from+1,i=>axisDate(from+i,to-from));
       }};
   }
-  function dayRows(){
-    const nights=new Map(all.map(n=>[n.day,n])),work=byDay(rows);
-    return days(from,to,d=>{
-      const acts=work.get(d)||[],date=iso(d);
-      return {day:d,date,...nights.get(d),...data.health[date],acts,load:acts.some(r=>!valid(r.load))?null:total(acts,"load")};
-    });
-  }
+  function dayRows(){return daily.range(from,to)}
   const dayLinks=r=>(r.sleep?lineLink("stages","See this night’s stages",r.day):"")+
     (data.curves[r.date]?.[0].some(valid)?lineLink("battery","Explore the full day",r.day):"");
-  const dailyTip=r=>long(r.day)+"\nLoad "+fixed(r.load,0)+" · HRV "+fixed(r.hrv,0," ms")+" · Rest "+fixed(r.rest,0," bpm")+
-    "\nSleep "+duration(r.sleep)+" · Score "+num(r.score)+" · Gain "+num(r.charge);
-  function recovery(){
-    const items=dayRows(),nights=items.filter(a=>a.sleep);
-    const panes=[["load","Training load",purple],["hrv","Overnight HRV · ms",aqua],["rest","Resting HR · bpm",pink],["sleep","Sleep · hours",blue],["charge","Body Battery gain","#8ce2ad"]];
-    const smooth=choice("display","Display",[["daily","Daily readings"],["mean","7-day averages"]])==="mean";
-    let plotted=items;
-    if(smooth){
-      plotted=items.map((r,i)=>{
-        const batch=items.slice(Math.max(0,i-6),i+1);
-        return Object.fromEntries([...panes,["score"]].map(([k])=>[k,average(batch,k)]));
-      });
-    }
-    const tips=items.map(dailyTip);
-    return {items,initial:items.findLast(r=>r.sleep&&r.acts.length)??nights.at(-1),caption:"Selected day",count:rows.length+" activities · "+nights.length+" nights",
-      legend:swatch(blue,"Sleep duration")+swatch(COLORS.trend,"Sleep score · 0–100"),
-      hint:"Select a day to lock it. Select again to follow the cursor. "+(smooth?"Averages use up to seven visible days. Details show the selected day.":"Gaps indicate missing readings. Load sums activity loads."),
-      height:()=>520,
-      stats:[["volume","Total load",fixed(total(items,"load"),0)],["hrv","Avg. HRV",fixed(average(items,"hrv"),0," ms")],["moon","Avg. sleep",duration(average(nights,"sleep"))],["battery","Avg. gain",fixed(average(items,"charge"),1)]],
-      detail:r=>hero(duration(r.sleep),"Time asleep")+metric("Sleep score",num(r.score))+metric("Overnight HRV",fixed(r.hrv,0," ms"))+metric("Resting HR",fixed(r.rest,0," bpm"))+metric("Battery gain",num(r.charge))+"<hr>"+metric("Training load",fixed(r.load))+
-        (r.acts.map(a=>metric(swatch(colors[a.sport],label(a.sport)),duration(a.sec/60))).join("")||"<p>No recorded sessions.</p>")+dayLinks(r)+lineLink("hrv","See HRV status",r.day),
-      paint(g){
-        const {w,h}=g,l=38,r=w-17,n=items.length,dx=(r-l)/n,step=(h-32)/5;
-        const x=(_,i)=>l+dx*(i+.5),cx=x(null,state.focus.day-from);
-        panes.forEach(([k,name,col],j)=>{
-          const t=step*j+31,b=step*(j+1)-9;
-          const values=plotted.map(p=>p[k]).filter(valid);
-          const lo=k==="rest"||k==="hrv"?Math.max(0,Math.min(...values,100)-4):Math.min(0,...values);
-          const hi=k==="sleep"?Math.ceil(Math.max(...values,60)/60)*60:nice(Math.max(...values,lo+1));
-          const y=grid(g,t,b,l,r,lo,hi,1,v=>k==="sleep"?num(v/60):num(v));
-          g.text(name,l,t-18,col,"left",11,600);
-          const active=plotted[state.focus.day-from];
-          g.text(k==="sleep"?duration(active[k])+" · "+num(active.score):num(active[k]),r,t-18,"#e1edff","right",11,600);
-          if(k==="load"&&!smooth)plotted.forEach((p,i)=>{
-            if(p.load>0)g.rect(x(p,i)-dx*.42,y(p.load),Math.max(.7,dx*.84),b-y(p.load),col+"cb",1);
-          });
-          else{
-            path(g,plotted,x,p=>valid(p[k])?y(p[k]):null,col,dx<3?1.15:2);
-            plotted.forEach((p,i)=>{if(valid(p[k]))g.dot(x(p,i),y(p[k]),dx<4?.85:2,col)});
-          }
-          if(k==="sleep"){
-            const sy=v=>b-(b-t)*v/100;
-            path(g,plotted,x,p=>valid(p.score)?sy(p.score):null,orange,1.4);
-            if(valid(active.score))pin(g,cx,sy(active.score),orange,2.5);
-          }
-          g.line(cx,t,cx,b,"#fff9",1);
-          if(valid(active[k]))pin(g,cx,y(active[k]),col,3.5);
-        });
-        axis(g,l,r,h-15,n,i=>axisDate(from+i,n));
-        items.forEach((p,i)=>g.hit(l+i*dx,0,dx,h,p,tips[i]));
-      }};
-  }
   const statusColor={BALANCED:"#4ed7a2",UNBALANCED:"#ffac51",LOW:"#f76e84",POOR:"#df5579",NONE:"#525f7b"};
   const statusName={BALANCED:"Balanced",UNBALANCED:"Unbalanced",LOW:"Low",POOR:"Poor",NONE:"No status"};
   function hrv(){
@@ -560,7 +512,7 @@ const training=(()=>{
         return hero(fixed(r.hrv,0," ms"),swatch(statusColor[r.status||"NONE"],statusName[r.status||"NONE"]))+metric("7-day average",fixed(r.week,0," ms"))+
           metric("Baseline",r.low&&r.high?r.low+"–"+r.high+" ms":"—")+metric("Training load",fixed(r.load))+
           "<hr>"+eyebrow(new Date(r.day*DAY).toLocaleString("en-US",{timeZone:"UTC",month:"long",year:"numeric"}))+metric("Balanced",month.share)+bar(statusColor.BALANCED,100*month.balanced/month.marked)+
-          metric("Balanced days",month.balanced+" / "+month.marked)+metric("Longest streak",month.record+" days")+lineLink("recovery","See training & recovery",r.day)+dayLinks(r);
+          metric("Balanced days",month.balanced+" / "+month.marked)+metric("Longest streak",month.record+" days")+lineLink("overnight-hrv","Open overnight HRV",r.day)+lineLink("recovery","Compare metrics",r.day)+dayLinks(r);
       },
       paint(g){
         const {w,h}=g;

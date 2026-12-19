@@ -2,6 +2,10 @@
 const $=id=>document.getElementById(id);
 const icons={
   ...training.icons,
+  dashboard:"M3 3h7v8H3zM14 3h7v5h-7zM3 15h7v6H3zM14 12h7v9h-7z",
+  close:"m6 6 12 12M6 18 18 6",check:"M4 12l5 5L20 6",up:"m5 10 7-7 7 7M12 3v18",
+  down:"m5 14 7 7 7-7M12 3v18",wide:"M9 4H3v6m0-6 7 7M15 20h6v-6m0 6-7-7",
+  heart:"M20 5a5.2 5.2 0 0 0-8 1 5.2 5.2 0 0 0-8-1C0 9 4 15 12 21 20 15 24 9 20 5ZM5 12h4l2-3 2 6 2-3h4",
   settings:"M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
   landscape:"M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7 5l9 5",
   orbit:"M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0M5 12C-6 24 18 16 22 7c1-3-2-3-6-2",
@@ -38,21 +42,38 @@ const views={
 };
 const sleepList=Object.keys(views);
 Object.assign(views,training.views);
+views.dashboard=["Dashboard","My dashboard","Select a date on any chart to line up the rest. Open a chart by its title for a closer look."];
+for(const key of daily.ids)icons[key]=icons[daily.meta[key].icon];
 const list=Object.keys(views);
 const is3d=k=>k==="landscape"||k==="terrain";
 const sportView=k=>Object.hasOwn(training.views,k);
 function navigate(k){
-  const sport=sportView(k);
-  document.body.classList.toggle("training",sport);
-  const active=!sport?"tabSleep":training.group(k)==="Recovery"?"tabRest":"tabSport";
+  const sport=sportView(k),onBoard=k==="dashboard";
+  const group=id=>id==="dashboard"?"Dashboard":sportView(id)?training.group(id):"Sleep";
+  const section=group(k),recovery=section==="Recovery";
+  dashboard.navigate(k);
+  document.body.classList.toggle("training",sport&&section!=="Sleep");
+  document.body.classList.toggle("daily",daily.is(k)||k==="recovery");
+  const active=onBoard?"tabBoard":section==="Sleep"?"tabSleep":recovery?"tabRest":"tabSport";
   for(const a of document.querySelectorAll(".sections a")){
     if(a.id===active)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");
   }
-  const sections=sport?{volume:"Training",efficiency:"Running",recovery:"Recovery"}:{stages:"Home",landscape:"Explore",compare:"Patterns"};
-  const menu=sport?Object.keys(training.views):sleepList;
-  $("navigation").innerHTML=menu.map(id=>(sections[id]?'<div class="eyebrow">'+sections[id]+'</div>':"")+
-    '<a id="nav-'+id+'" href="#'+id+'"'+(id===k?' aria-current="page"':'')+'>'+icon(id)+views[id][0]+(is3d(id)?'<small>3D</small>':'')+'</a>').join("");
-  $("mobileView").innerHTML=["Sleep","Training","Running","Recovery"].map(group=>'<optgroup label="'+group+'">'+list.filter(id=>(sportView(id)?training.group(id):"Sleep")===group).map(id=>'<option value="'+id+'">'+views[id][0]+(is3d(id)?" · 3D":"")+'</option>').join("")+'</optgroup>').join("");
+  const groups=recovery?[
+    ["Daily trends",daily.recovery],
+    ["Explore",["recovery","hrv","battery"]]
+  ]:sport&&section!=="Sleep"?[
+    ["Training",["volume","zones","terrain","effect"]],
+    ["Running",["efficiency","records","mechanics"]],
+    ["Daily trends",["training-load",...daily.trainingDays]]
+  ]:[
+    ["Sleep",["stages","landscape","orbit","calendar"]],
+    ["Patterns",sleepList.slice(4)],
+    ["Daily trends",["sleep-duration","sleep-score",...daily.sleepDays]]
+  ];
+  const name=id=>id==="landscape"?"Sleep landscape":id==="terrain"?"Training landscape":views[id][0];
+  $("navigation").innerHTML=onBoard?"":groups.map(([label,ids])=>eyebrow(label)+ids.map(id=>
+    '<a id="nav-'+id+'" href="#'+id+'"'+(id===k?' aria-current="page"':'')+'>'+icon(id)+views[id][0]+(is3d(id)?'<small>3D</small>':'')+'</a>').join("")).join("");
+  $("mobileView").innerHTML=["Sleep","Training","Running","Recovery"].map(label=>'<optgroup label="'+label+'">'+list.filter(id=>group(id)===label).map(id=>'<option value="'+id+'">'+name(id)+(is3d(id)?" · 3D":"")+'</option>').join("")+'</optgroup>').join("");
 }
 $("mobileView").onchange=e=>location.hash=e.target.value;
 const tidy=items=>items.map(r=>({...r,day:dayNumber(r.date)})).filter(r=>valid(r.day)&&r.sleep>0).sort((a,b)=>a.day-b.day);
@@ -154,7 +175,7 @@ if([...$("range").options].some(o=>o.value===requestedRange)){
   const n=Number(params.get("offset"));
   if(Number.isSafeInteger(n)&&n>0)offset=n;
 }
-const lastDay=()=>sportView(state.key)?training.bounds(state.key)[1]:all.at(-1).day;
+const lastDay=()=>sportView(state.key)||state.key==="dashboard"?training.bounds(state.key)[1]:all.at(-1).day;
 const hint=(k)=>({
   landscape:"Drag to rotate · Select a column to inspect a night",
   orbit:"Select a spoke to explore a night",
@@ -221,6 +242,7 @@ function configure(){
   };
 }
 function paint(){
+  if(state.key==="dashboard"||!graph.clientWidth)return;
   if(sportView(state.key)){
     graph.parentElement.style.minHeight=training.height(graph.clientWidth);
     kit=canvasKit(graph);training.paint(kit);return;
@@ -281,7 +303,7 @@ function showDetail(){
     $("nextNight").onclick=()=>{stepNight(1);$("nextNight").focus()};
     detail.querySelector("a").onclick=()=>{compareFrom=r};
     const recoveryLink=detail.querySelector('[href="#recovery"]');
-    if(recoveryLink)recoveryLink.onclick=()=>{state.linkedDay=r.day};
+    if(recoveryLink)recoveryLink.onclick=()=>{state.linkedDay=r.day;state.pairFrom="sleep-duration"};
   }
 }
 function summary(){
@@ -321,7 +343,7 @@ function selectedPeriod(range,first,last,daysBack){
 function updatePeriod(){
   const s=state;
   s.pinned=false;
-  const first=sportView(s.key)?training.bounds(s.key)[0]:all[0].day;
+  const first=sportView(s.key)||s.key==="dashboard"?training.bounds(s.key)[0]:all[0].day;
   if(valid(s.linkedDay)){
     const [lo,hi]=selectedPeriod($("range").value,first,lastDay(),offset);
     if(s.linkedDay<lo||s.linkedDay>hi)offset=Math.max(0,lastDay()-s.linkedDay);
@@ -337,6 +359,7 @@ function updatePeriod(){
     '<span>'+s.rows.length+(s.rows.length===all.length?"":" of "+all.length)+' recorded nights</span>';
   $("through").textContent="Data through "+dateLabel(lastDay(),"long");
   $("latest").hidden=offset===0;$("forward").disabled=offset===0;$("back").disabled=s.start<=first;
+  if(s.key==="dashboard"){dashboard.show(start,end);return}
   if(sport){training.prepare(start,end);render();return}
   s.focus=s.rows.find(r=>r.day===s.linkedDay)??s.rows.at(-1);
   delete s.linkedDay;
@@ -358,10 +381,24 @@ function updatePeriod(){
   }
   compareFrom=null;configure();summary();render();
 }
+let initialized=false;
 function changeView(){
   if(needDialog.open)needDialog.close();
-  const raw=location.hash.slice(1),k=list.includes(raw)?raw:"stages";
-  if(kit&&k!==state.key&&($("range").value==="all"||k==="battery"||state.key==="battery"))offset=0;
+  const raw=location.hash.slice(1),k=list.includes(raw)?raw:dashboard.home()?"dashboard":"stages";
+  if(k==="dashboard"&&(!params.has("range")||initialized)&&!(initialized&&daily.is(state.key)&&$("range").value===dashboard.range())){
+    $("range").value=dashboard.range();offset=0;
+  }
+  if(!initialized&&k==="dashboard"&&params.has("day"))state.linkedDay=dayNumber(params.get("day"));
+  if(initialized&&k!==state.key){
+    if($("range").value==="all"||k==="battery"||state.key==="battery")offset=0;
+    if((daily.is(k)||k==="recovery")&&(daily.is(state.key)||state.key==="recovery")&&state.focus&&!valid(state.linkedDay)){
+      state.linkedDay=state.focus.day;
+    }
+    if(k==="recovery"&&daily.is(state.key))state.pairFrom=state.key;
+    if(k==="dashboard"&&daily.is(state.key)&&state.focus)state.linkedDay=state.focus.day;
+    $("status").textContent="";
+  }
+  initialized=true;
   navigate(k);
   state.key=k;state.mode=({calendar:"score",recharge:"sleep"})[k]||"stages";
   const [,title,desc]=views[k];
@@ -374,9 +411,9 @@ function changeView(){
   graph.setAttribute("aria-label",title+". "+desc+(["compare","next-night","weekdays","mix"].includes(k)?"":" Left and right keys select recorded nights."));
   if(sportView(k))graph.setAttribute("aria-label",title+". "+desc+" Select using the arrow keys.");
   updatePeriod();
-  if(window.scrollY>100)window.scrollTo(0,0);
+  if(window.scrollY>0)window.scrollTo(0,0);
 }
-$("range").onchange=()=>{offset=0;updatePeriod()};
+$("range").onchange=()=>{if(state.key==="dashboard")dashboard.saveRange($("range").value);offset=0;updatePeriod()};
 $("back").onclick=()=>{offset+=state.count;updatePeriod()};
 $("forward").onclick=()=>{
   const months=$("range").value==="18m"?18:$("range").value==="2y"?24:0;
@@ -447,9 +484,11 @@ $("copy").onclick=async()=>{
   if(offset)target.searchParams.set("offset",offset);
   if(state.key==="landscape")target.searchParams.set("sort",state.order);
   if(sportView(state.key))training.copy(target.searchParams);
+  if(state.key==="dashboard")dashboard.copy(target.searchParams);
   const url=target.href;
-  try{await navigator.clipboard.writeText(url);$("status").textContent="Graph link copied"}
-  catch{window.prompt("Copy graph link",url)}
+  const label=state.key==="dashboard"?"Dashboard":"Graph";
+  try{await navigator.clipboard.writeText(url);$("status").textContent=label+" link copied"}
+  catch{window.prompt("Copy "+label.toLowerCase()+" link",url)}
 };
 $("reload").onclick=async()=>{
   if(location.protocol==="file:"){location.reload();return}
@@ -468,13 +507,14 @@ $("reload").onclick=async()=>{
     const fresh=tidy(window.sleepNights), days=new Set(fresh.map(r=>r.day));
     if(all.some(r=>!days.has(r.day)))throw Error("Incomplete sleep history");
     training.load(window.atlasData);
-    all=fresh;offset=0;updatePeriod();
+    all=fresh;daily.reset();offset=0;updatePeriod();
     $("status").textContent="Loaded the latest published charts";
   }catch(err){$("status").textContent=err.message+". Please try again."}
   finally{btn.disabled=false}
 };
 training.load(window.atlasData);
 if(all.length){
+  dashboard.init();
   changeView();
   window.addEventListener("hashchange",changeView);
   new ResizeObserver(()=>paint()).observe(graph);

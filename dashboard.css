@@ -1,0 +1,159 @@
+/* Atlas daily views and dashboard */
+header .top{gap:clamp(12px,2.1vw,32px)}
+.sections a{padding-inline:clamp(10px,1.1vw,18px)}
+.sections #tabSleep[aria-current]{background:#332e57;color:#dfd8ff}
+.sections #tabBoard[aria-current]{background:#263b51;color:#a5e3ff}
+body.dashboard{background:radial-gradient(ellipse at 28% 0,#172641 0,transparent 46%),var(--bg)}
+.dashboard .layout{display:block;max-width:1370px;padding-top:28px}
+.dashboard .layout nav,.dashboard .mobileNav{display:none}
+.dashboard .heading{justify-content:start;gap:14px}
+.dashboard .range{margin-left:auto;order:2}
+.dashboard #subtitle{margin-bottom:18px}
+#customize,#pinCard{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:550}
+#customize{color:#c1e1ff;background:#1f344b;border-color:#345475;order:3;min-height:36px;padding-inline:14px}
+#customize:hover{background:#2b4765}
+#pinCard{min-height:33px;color:#94e5db;background:#173540;border-color:#27565f;padding:5px 10px}
+#pinCard[aria-pressed=true]{background:#1a2c40;color:#b8e6e8;border-color:#365062}
+#pinCard:hover{background:#295065}
+#customize svg,#pinCard svg{width:15px;height:15px}
+#boardBar,.dateControl,.datePick,.cardHeading,.readout,.cardTitle,.meanReadout,.editorHeading,.editorBottom,.editRow,.editButtons,.library button,.homeCheck{display:flex;align-items:center}
+#boardBar{gap:14px;flex-wrap:wrap;margin-bottom:15px;color:#b4c2df;font-size:13px}
+#boardPeriod{color:var(--muted);font-size:12.5px}
+#boardBar .trendKey{margin-left:auto;margin-right:3px}
+.dateControl{gap:2px;background:#141e32;border:1px solid #2a3c57;border-radius:10px}
+.datePick{position:relative;gap:8px;justify-content:center;color:#e5edff;font-weight:550;min-height:34px;min-width:138px}
+.datePick svg{width:16px;height:16px;color:#9bb8d8}
+.datePick:focus-within{outline:2px solid var(--blue);border-radius:5px}
+.datePick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.datePick input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+#boardCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-bottom:18px}
+.dashCard{min-width:0;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;border:1px solid #2b3853;background:linear-gradient(152deg,#19233c 0%,#121b2e 60%,#131b30);box-shadow:0 10px 28px #0306111c}
+.dashCard:hover{border-color:#405676}
+.wideCard,.fillRow{grid-column:1/-1}
+.cardHeading{padding:17px 22px 9px;font-weight:550;gap:12px}
+.cardHeading .asOf{color:#aabcd7;margin-left:auto;font-size:13px;font-weight:450}
+.cardHeading>svg{color:#a3b6d1;width:17px;height:17px}
+.cardHeading:hover>svg{color:#fff}
+.cardHeading:hover .cardTitle{color:var(--ink)}
+.cardTitle{gap:10px;color:#eef4ff;font-size:16px;letter-spacing:-.2px;font-weight:600}
+.cardIcon{height:31px;width:31px;border-radius:9px;display:grid;place-items:center;background:color-mix(in srgb,var(--ink) 13%,transparent);color:var(--ink);flex-shrink:0}
+.cardIcon svg{width:17px;height:17px}
+.readout{justify-content:space-between;align-items:baseline;padding:0 22px 7px;gap:7px;flex-wrap:wrap}
+.todayValue{font-weight:580;letter-spacing:-.8px;font-size:clamp(26px,2.05vw,32px);line-height:1.34}
+.meanReadout{gap:9px;font-size:12px;color:#aebedb}
+.meanReadout b{font-size:15px;color:#ffae69;font-weight:550}
+.meanReadout .trendKey:before{width:15px}
+.cardPlot{position:relative;min-height:clamp(175px,22vh,245px);margin:0 7px 11px;flex:1}
+.wideCard .cardPlot{min-height:clamp(210px,31vh,325px)}
+.cardPlot canvas{cursor:crosshair}
+.stageKey{display:flex;gap:15px;justify-content:center;color:#adbfda;font-size:11px;margin:-4px 12px 12px}
+#layoutDialog{padding:0;width:630px;max-width:95vw;box-shadow:0 22px 130px #020717a6}
+#layoutForm{display:flex;flex-direction:column;max-height:88vh;max-height:88dvh}
+.editorHeading,.editRow,.library button{justify-content:space-between}
+.editorTop{padding:20px 24px 16px;border-bottom:1px solid var(--line)}
+.editorTop p{font-size:13px;margin:5px 0 14px}
+.editorHeading h2{font-size:21px;letter-spacing:-.45px;font-weight:600}
+.editorHeading button,.editorBottom button,.editRow button,.library button{float:none}
+.homeCheck{gap:9px;cursor:pointer;font-size:13px;width:fit-content}
+.homeCheck input{appearance:auto;accent-color:#6ce1d0;width:16px;height:16px;margin:0}
+.editorBody{overflow-y:auto;padding:15px 24px 20px;overscroll-behavior:contain;scrollbar-width:thin}
+.editorLabel{display:flex;align-items:center;justify-content:space-between;font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#a3b8d7;font-weight:650;margin-bottom:10px}
+#available .editorLabel{margin-top:20px}
+.editRow{gap:6px;border-bottom:1px solid #283046;padding:7px 0}
+.editRow:last-child{border:0}
+.editorBody .cardTitle{font-size:14px;font-weight:500}
+.editorBody .cardIcon{height:27px;width:27px;border-radius:7px}
+.editButtons{gap:4px}
+.editButtons .icon{background:#1f2a40}
+.editButtons .icon[aria-pressed=true]{background:#1d4551;color:#8eedde}
+.editButtons .icon:hover{background:#314562}
+.editButtons [data-op=remove]{color:#ffabc0;margin-left:6px}
+.library{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.library button{background:#182237;padding:9px 12px;text-align:left;gap:5px}
+.library button:hover{background:#24334f}
+.library button>svg{color:#a8c5e7;width:16px}
+.editorBottom{border-top:1px solid var(--line);gap:10px;padding:15px 24px}
+.editorBottom button{font-size:13px}
+#restoreLayout{margin-right:auto;padding-inline:0;color:#b9cae4;background:transparent;border:0}
+#restoreLayout:hover{color:white}
+#saveLayout{color:#0a2434;background:#80e3d9;border-color:#80e3d9;font-weight:650}
+#saveLayout:hover{background:#abf7ef}
+.daily #detail .trendValue{font-size:15px}
+.readingLabel{color:#c5d1e7;font-size:13px}
+.daily #detail .heroValue{margin:2px 0 10px}
+.daily .coverage{font-size:12px;color:var(--muted)}
+.daily #detail .link{gap:8px}
+.daily .plot canvas{cursor:crosshair}
+.daily #tools select{max-width:222px}
+@media(min-width:1061px){
+  .daily .content{grid-template-columns:minmax(0,1fr) clamp(240px,19.5vw,295px)}
+  .daily .layout{gap:clamp(12px,2vw,32px)}
+  .daily nav .eyebrow{margin-top:21px}
+  .daily nav .eyebrow:first-child{margin-top:0}
+  .daily nav a{padding-block:9px}
+}
+@media(max-width:1110px){
+  .sections a{padding-inline:9px;gap:6px}
+  header .top{gap:12px}
+  .brand{font-size:20px}
+  #through{font-size:12px}
+  .topActions{gap:5px}
+}
+@media(min-width:801px) and (max-width:960px){
+  #through{display:none}
+}
+@media(max-width:800px){
+  .dashboard .layout{padding-top:18px}
+  .sections a{padding:8px 6px;font-size:12px}
+  .sections a svg{width:15px;height:15px}
+  #boardCards{grid-template-columns:minmax(0,1fr);gap:13px}
+  .cardPlot,.wideCard .cardPlot{min-height:clamp(175px,36vw,230px)}
+  #boardPeriod{display:none}
+  #boardBar{gap:6px}
+  .dashboard .heading{gap:8px}
+}
+@media(max-width:640px){
+  .dashboard .heading{display:flex;flex-wrap:wrap;justify-content:space-between}
+  .dashboard h1{margin:0}
+  #customize{order:1;font-size:12px;padding-inline:10px}
+  .dashboard .range{order:2;margin:4px 0 0 0;width:100%}
+  .dashboard #subtitle{font-size:12px;margin-top:6px;margin-bottom:12px}
+  #boardBar{margin-bottom:10px;font-size:12px}
+  #boardBar .trendKey{font-size:11px}
+  .datePick{min-width:110px;gap:5px}
+  .datePick svg{width:14px;height:14px}
+  .cardHeading{padding:13px 14px 7px;gap:7px}
+  .cardHeading .asOf{font-size:12px}
+  .cardTitle{font-size:15px;gap:8px}
+  .cardIcon{height:28px;width:28px}
+  .readout{padding-inline:15px}
+  .meanReadout{gap:6px;font-size:11px}
+  .meanReadout b{font-size:13px}
+  .cardPlot{margin-inline:2px}
+  .editorTop,.editorBody,.editorBottom{padding:13px 14px}
+  .library{grid-template-columns:1fr}
+  .editorBottom{gap:6px}
+  .editorBottom button{padding:7px 10px;font-size:12px}
+  .editButtons .icon{min-width:30px;min-height:34px}
+  .editButtons{gap:3px}
+  .editorBody .cardTitle{font-size:13px}
+  .daily #tools select{max-width:100%}
+}
+@media(max-width:470px){
+  .sections a{font-size:12px;padding:8px 2px;gap:0}
+  .sections svg{display:none}
+  .sections{gap:3px}
+  .sections a:first-child{flex:1.18}
+  .sections #tabSleep{flex:.73}
+  #pinCard{font-size:12px}
+}
+@media(max-width:370px){
+  .cardHeading .asOf{display:none}
+  .cardHeading>svg{margin-left:auto}
+  .editorBody .cardIcon{display:none}
+  .editButtons [data-op=remove]{margin-left:0}
+  .editorHeading h2{font-size:18px}
+  #boardBar .trendKey:before,.meanReadout .trendKey:before{width:10px}
+  .dateControl .icon{min-width:29px}
+  .sections a{font-size:11px}
+}
