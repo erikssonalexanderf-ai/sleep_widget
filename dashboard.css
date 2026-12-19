@@ -17,9 +17,9 @@ body.dashboard{background:radial-gradient(ellipse at 28% 0,#172641 0,transparent
 #pinCard:hover{background:#295065}
 #customize svg,#pinCard svg{width:15px;height:15px}
 #boardBar,.dateControl,.datePick,.cardHeading,.readout,.cardTitle,.meanReadout,.editorHeading,.editorBottom,.editRow,.editButtons,.library button,.homeCheck{display:flex;align-items:center}
-#boardBar{gap:14px;flex-wrap:wrap;margin-bottom:15px;color:#b4c2df;font-size:13px}
+#boardBar{position:sticky;top:0;z-index:4;gap:14px;margin-bottom:10px;padding:9px 0;background:#0e1525ed;backdrop-filter:blur(12px);color:#b4c2df;font-size:13px;box-shadow:0 1px #26324a}
 #boardPeriod{color:var(--muted);font-size:12.5px}
-#boardBar .trendKey{margin-left:auto;margin-right:3px}
+#jumpChart{margin-left:auto;width:154px;color:#cce0f5;font-size:13px}
 .dateControl{gap:2px;background:#141e32;border:1px solid #2a3c57;border-radius:10px}
 .datePick{position:relative;gap:8px;justify-content:center;color:#e5edff;font-weight:550;min-height:34px;min-width:138px}
 .datePick svg{width:16px;height:16px;color:#9bb8d8}
@@ -30,21 +30,44 @@ body.dashboard{background:radial-gradient(ellipse at 28% 0,#172641 0,transparent
 .dashCard{min-width:0;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;border:1px solid #2b3853;background:linear-gradient(152deg,#19233c 0%,#121b2e 60%,#131b30);box-shadow:0 10px 28px #0306111c}
 .dashCard:hover{border-color:#405676}
 .wideCard,.fillRow{grid-column:1/-1}
-.cardHeading{padding:17px 22px 9px;font-weight:550;gap:12px}
-.cardHeading .asOf{color:#aabcd7;margin-left:auto;font-size:13px;font-weight:450}
+.dashCard{scroll-margin-top:68px}
+.cardTop{display:flex;align-items:center;gap:12px;padding:15px 16px 7px 22px}
+.cardHeading{font-weight:550;gap:9px;padding:0;min-width:0}
+.asOf{color:#acbeda;margin-left:auto;font-size:13px;font-weight:450;white-space:nowrap}
+.maximize{background:#23324c;color:#cce2fc}
+.maximize:hover{background:#31476a}
 .cardHeading>svg{color:#a3b6d1;width:17px;height:17px}
 .cardHeading:hover>svg{color:#fff}
 .cardHeading:hover .cardTitle{color:var(--ink)}
 .cardTitle{gap:10px;color:#eef4ff;font-size:16px;letter-spacing:-.2px;font-weight:600}
 .cardIcon{height:31px;width:31px;border-radius:9px;display:grid;place-items:center;background:color-mix(in srgb,var(--ink) 13%,transparent);color:var(--ink);flex-shrink:0}
 .cardIcon svg{width:17px;height:17px}
-.readout{justify-content:space-between;align-items:baseline;padding:0 22px 7px;gap:7px;flex-wrap:wrap}
+.readout{align-items:center;padding:0 22px 7px;gap:9px 24px;flex-wrap:wrap}
+.meanReadout{margin-left:auto}
+.periodHours,.rangeBounds{display:flex;align-items:center;gap:8px;color:#acbfde;font-size:13px}
+.rangeBounds{gap:17px}
+.periodHours b,.rangeBounds b{font-weight:600;color:#e8edff}
+.rangeBounds b{margin-left:4px}
+.rangeFlag{font-size:12px;font-weight:600;color:var(--trend)}
+.dashCard .rangeFlag{border-radius:6px;background:color-mix(in srgb,var(--trend) 11%,transparent);padding:4px 8px}
+.dashCard[data-chart="overnight-hrv"] .meanValue{color:var(--trend)}
 .todayValue{font-weight:580;letter-spacing:-.8px;font-size:clamp(26px,2.05vw,32px);line-height:1.34}
 .meanReadout{gap:9px;font-size:12px;color:#aebedb}
 .meanReadout b{font-size:15px;color:#ffae69;font-weight:550}
 .meanReadout .trendKey:before{width:15px}
 .cardPlot{position:relative;min-height:clamp(175px,22vh,245px);margin:0 7px 11px;flex:1}
-.wideCard .cardPlot{min-height:clamp(210px,31vh,325px)}
+.wideCard .cardPlot{min-height:clamp(310px,42vh,465px);margin-inline:14px}
+.wideCard .cardTitle{font-size:18px}
+.wideCard .todayValue{font-size:clamp(28px,2.3vw,35px)}
+.wideCard .meanReadout b{font-size:17px}
+.wideCard .meanReadout{font-size:13px}
+.stageKey{flex-wrap:wrap}
+.wideCard .stageKey{font-size:12px;gap:9px 22px;margin-bottom:16px}
+#expandedChart{width:100vw;max-width:none;height:100vh;height:100dvh;max-height:none;margin:0;padding:0;border:0;border-radius:0;overscroll-behavior:contain}
+#expandedChart .dashCard{min-height:100%;border-radius:0;padding:clamp(6px,1vw,22px)}
+#expandedChart .cardPlot{min-height:200px;flex:1}
+#expandedChart .cardHeading{pointer-events:auto}
+body:has(#expandedChart[open]){overflow:hidden}
 .cardPlot canvas{cursor:crosshair}
 .stageKey{display:flex;gap:15px;justify-content:center;color:#adbfda;font-size:11px;margin:-4px 12px 12px}
 #layoutDialog{padding:0;width:630px;max-width:95vw;box-shadow:0 22px 130px #020717a6}
@@ -107,7 +130,13 @@ body.dashboard{background:radial-gradient(ellipse at 28% 0,#172641 0,transparent
   .sections a{padding:8px 6px;font-size:12px}
   .sections a svg{width:15px;height:15px}
   #boardCards{grid-template-columns:minmax(0,1fr);gap:13px}
-  .cardPlot,.wideCard .cardPlot{min-height:clamp(175px,36vw,230px)}
+  .cardPlot{min-height:clamp(175px,36vw,230px)}
+  .wideCard .cardPlot{min-height:clamp(250px,37svh,340px);margin-inline:5px}
+  .wideCard .cardTitle{font-size:16px}
+  .rangeBounds,.periodHours{font-size:12px}
+  .readout{gap:6px 14px}
+  .rangeBounds{gap:10px}
+  .stageKey,.wideCard .stageKey{padding:0 6px;gap:6px 14px}
   #boardPeriod{display:none}
   #boardBar{gap:6px}
   .dashboard .heading{gap:8px}
@@ -119,11 +148,20 @@ body.dashboard{background:radial-gradient(ellipse at 28% 0,#172641 0,transparent
   .dashboard .range{order:2;margin:4px 0 0 0;width:100%}
   .dashboard #subtitle{font-size:12px;margin-top:6px;margin-bottom:12px}
   #boardBar{margin-bottom:10px;font-size:12px}
-  #boardBar .trendKey{font-size:11px}
+  #jumpChart{width:128px;min-width:0;padding:6px;font-size:12px}
   .datePick{min-width:110px;gap:5px}
   .datePick svg{width:14px;height:14px}
-  .cardHeading{padding:13px 14px 7px;gap:7px}
-  .cardHeading .asOf{font-size:12px}
+  .cardTop{padding:12px 12px 5px 14px;gap:8px}
+  .cardHeading{gap:6px}
+  .asOf{font-size:12px}
+  .cardHeading>svg{display:none}
+  .wideCard .stageKey{font-size:11px}
+  .dashCard .rangeBounds,.dashCard .periodHours{order:3;flex-basis:100%}
+  .dashCard .rangeFlag{font-size:11px;padding:3px 5px}
+  .wideCard .meanReadout b{font-size:14px}
+  .wideCard .meanReadout{font-size:11px}
+  .wideCard .todayValue{font-size:26px}
+  .readout{gap:4px 8px}
   .cardTitle{font-size:15px;gap:8px}
   .cardIcon{height:28px;width:28px}
   .readout{padding-inline:15px}
@@ -148,8 +186,12 @@ body.dashboard{background:radial-gradient(ellipse at 28% 0,#172641 0,transparent
   #pinCard{font-size:12px}
 }
 @media(max-width:370px){
-  .cardHeading .asOf{display:none}
-  .cardHeading>svg{margin-left:auto}
+  .asOf{display:none}
+  .maximize{margin-left:auto}
+  .dashCard[data-chart="overnight-hrv"] .meanReadout{margin-left:0;order:4}
+  .wideCard .cardTitle{font-size:14px}
+  #jumpChart{width:116px}
+  .dashCard .rangeBounds{flex-basis:auto}
   .editorBody .cardIcon{display:none}
   .editButtons [data-op=remove]{margin-left:0}
   .editorHeading h2{font-size:18px}

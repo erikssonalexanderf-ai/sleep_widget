@@ -2,8 +2,8 @@
 // All daily plots share the same calendar, units and averaging rules.
 const daily=(()=>{
   const fields={
-    "overnight-hrv":["hrv","Overnight HRV","ms","#55dfc7","line","recovery",
-      "Nightly heart rate variability in milliseconds. The shaded band shows Garmin’s personal baseline when available."],
+    "overnight-hrv":["hrv","Overnight HRV","ms",hrvRange.colors.raw,"line","recovery",
+      "The seven-day average is green inside Garmin’s balanced range, red above or below it and gray when the range is unavailable."],
     "resting-hr":["rest","Resting heart rate","bpm","#ff91ad","line","heart",
       "Resting heart rate in beats per minute, recorded by Garmin for each day."],
     "sleep-duration":["sleep","Sleep duration","min",COLORS.sleep,"stages","moon",
@@ -14,8 +14,8 @@ const daily=(()=>{
       "Each bar sums the load from that day’s activities. Days without a workout count as zero."],
     "battery-gain":["charge","Body Battery gain","pts","#8be4a8","bar","battery",
       "Change in Body Battery during each night’s sleep, dated by wake-up day."],
-    "training-time":["minutes","Training time","min","#52d2d1","bar","clock",
-      "Recorded workout time across all sports. Days without a workout count as zero."],
+    "training-time":["minutes","Training hours","hours","#52d2d1","sports","clock",
+      "Daily training volume in hours, colored by sport. Days without a workout count as zero."],
     "distance":["km","Distance","km","#78baff","bar","efficiency",
       "Daily distance across all activities, in kilometres."],
     "ascent":["ascent","Ascent","m","#ebb275","bar","terrain",
@@ -48,12 +48,16 @@ const daily=(()=>{
     if(!valid(n))return "—";
     const {unit}=meta[k];
     if(unit==="min")return duration(n);
+    if(unit==="hours")return Number((n/60).toFixed(2))+" h";
     const digits=unit==="km"?2:avg||k==="training-load"?1:0;
     return n.toLocaleString("en-US",{maximumFractionDigits:digits})+(unit?" "+unit:"");
   };
-  const legend=(k,baseline=true)=>k==="sleep-duration"?
-    stages.map(s=>swatch(COLORS[s],labels[s])).join(""):
-    swatch(meta[k].color,meta[k].name)+(baseline&&k==="overnight-hrv"?swatch("#515088","Garmin baseline"):"");
+  function legend(k,rows,raw=true){
+    if(!raw)return "";
+    if(k==="sleep-duration")return stages.map(s=>swatch(COLORS[s],labels[s])).join("");
+    if(k==="training-time")return training.timeLegend(rows);
+    return swatch(meta[k].color,meta[k].name);
+  }
   let cached,firstDay;
   function reset(){cached=null}
   function build(nights,source){
@@ -75,7 +79,7 @@ const daily=(()=>{
       const sum=key=>available&&acts.every(a=>valid(a[key]))?acts.reduce((v,a)=>v+a[key],0):null;
       const seconds=sum("sec"),meters=sum("meters");
       const row={day,date,...sleep.get(day),...source?.health?.[date],acts,
-        load:sum("load"),minutes:valid(seconds)?seconds/60:null,km:valid(meters)?meters/1000:null,
+        load:sum("load"),minutes:valid(seconds)?seconds/60:null,timeParts:training.timeParts(acts),km:valid(meters)?meters/1000:null,
         ascent:sum("climb"),sessions:available?acts.length:null,means:{},counts:{}};
       history.push(row);
       // Look back six calendar days even at the left edge of a visible range.
@@ -99,7 +103,7 @@ const daily=(()=>{
     for(const a of rows){
       if(valid(a[field]))values.push(a[field]);
       if(showMean&&valid(a.means[field]))values.push(a.means[field]);
-      if(band&&valid(a.low)&&valid(a.high))values.push(a.low,a.high);
+      if(band&&hrvRange.has(a))values.push(a.low,a.high);
     }
     if(!values.length)return null;
     const min=Math.min(...values),max=Math.max(...values);
@@ -112,7 +116,7 @@ const daily=(()=>{
     const target=span/(type==="line"?5.5:4);
     const base=10**Math.floor(Math.log10(target));
     let step=[1,2,2.5,5,10].map(v=>base*v).find(v=>v>=target)??base*10;
-    if(unit==="min")step=[1,2,5,10,15,30,60,90,120,180,240,300,360].find(v=>v>=span/4)??step;
+    if(unit==="min"||unit==="hours")step=[1,2,5,10,15,30,60,90,120,180,240,300,360].find(v=>v>=span/4)??step;
     if(unit!=="km")step=Math.max(1,Math.ceil(step));
     low=Math.floor(low/step)*step;
     high=Math.ceil(high/step)*step;
@@ -120,20 +124,23 @@ const daily=(()=>{
     return {low,high:Math.max(high,low+step),step};
   }
   function tick(unit,n){
+    if(unit==="hours")return Number((n/60).toFixed(2))+"h";
     if(unit==="min")return n%60===0?num(n/60)+"h":n>=60?Math.floor(n/60)+":"+String(n%60).padStart(2,"0"):num(n)+"m";
     return Number(n.toFixed(2)).toString();
   }
   function tip(k,r){
     const {field,name}=meta[k];
     return dayText(r.day)+"\n"+name+"   "+formatted(k,r[field])+
-      "\n7-day average   "+formatted(k,r.means[field],true)+"  ·  "+r.counts[field]+"/7 days";
+      "\n7-day average   "+formatted(k,r.means[field],true)+"  ·  "+r.counts[field]+"/7 days"+
+      (k==="overnight-hrv"?"\nGarmin range   "+hrvRange.bounds(r)+"  ·  "+hrvRange.status(r,r.means.hrv).label:"");
   }
   // One projection for the full chart, comparison panels and dashboard.
   function plot(g,k,rows,focus,options={}){
     const {w,h,c}=g,{field,color,type,unit,name}=meta[k];
     const {compact=false,band=k==="overnight-hrv",mode="both",top=0,bottom=h,heading=false}=options;
     const showRaw=mode!=="mean",showMean=mode!=="daily";
-    const scale=limits(k,rows,band&&showRaw,showMean);
+    const hrv=k==="overnight-hrv",showBand=hrv&&band;
+    const scale=limits(k,rows,showBand,showMean);
     const l=compact?42:52,r=w-(compact?17:23);
     const t=top+(heading?47:compact?13:28),b=bottom-(compact?27:36);
     const count=rows.length,step=(r-l)/count,x=i=>l+(i+.5)*step;
@@ -163,12 +170,7 @@ const daily=(()=>{
     }
     c.save();
     c.lineJoin="round";c.lineCap="round";
-    if(showRaw&&band){
-      const bandY=(a,k)=>valid(a.low)&&valid(a.high)?y(a[k]):null;
-      rows.forEach((a,i)=>{
-        if(valid(bandY(a,"low")))g.rect(l+i*step,y(a.high),step+.35,y(a.low)-y(a.high),"#8d83ff32");
-      });
-    }
+    if(showBand)hrvRange.drawBand(g,rows,x,y,step);
     function stroke(getter,col,width,radius,area){
       let prev=-1;
       const line=new Path2D(),fill=new Path2D();
@@ -203,17 +205,17 @@ const daily=(()=>{
         const px=x(i)-width/2;
         const stack=type==="stages"&&hasStages(a);
         const sum=stack?a.deep+a.light+a.rem:1;
+        const parts=type==="sports"?a.timeParts:stack?stages.map(s=>[a[s]*value/sum,COLORS[s]]):[[value,color]];
         let acc=0;
-        for(const s of stack?stages:[field]){
-          const part=stack?a[s]*value/sum:value;
+        for(const [part,col] of parts){
           const y0=y(acc),y1=y(acc+part);
-          const col=stack?COLORS[s]:color;
-          if(part)g.rect(px,Math.min(y0,y1),width,Math.abs(y1-y0),col+(index===i?"ff":"ce"),stack?0:Math.min(4,width*.21));
+          if(part)g.rect(px,Math.min(y0,y1),width,Math.abs(y1-y0),col+(index===i?"ff":"ce"),parts.length>1?0:Math.min(4,width*.21));
           acc+=part;
         }
       });
     }
-    if(showMean)stroke(a=>a?.means[field],COLORS.trend,compact?2.25:2.9,compact?1.7:2.3,false);
+    if(showMean&&hrv)hrvRange.drawMean(g,rows,x,y,step,a=>a.means.hrv,compact?2.65:3.25);
+    else if(showMean)stroke(a=>a?.means[field],COLORS.trend,compact?2.25:2.9,compact?1.7:2.3,false);
     if(index>=0&&index<count){
       const cx=x(index);
       c.setLineDash([3,4]);g.line(cx,t,cx,b,"#e4ebffa1");c.setLineDash([]);
@@ -224,17 +226,19 @@ const daily=(()=>{
         g.dot(cx,y(v),1.6,"#fff");
       }
       if(showRaw)marker(focus[field],color);
-      if(showMean)marker(focus.means[field],COLORS.trend);
+      if(showMean)marker(focus.means[field],hrv?hrvRange.status(focus,focus.means.hrv).color:COLORS.trend);
     }
     c.restore();
-    if(!compact)rows.forEach((a,i)=>g.hit(l+i*step,top,step,bottom-top,a,options.tips[i]));
+    if(options.interactive!==false)rows.forEach((a,i)=>g.hit(l+i*step,top,step,bottom-top,a,options.tips[i]));
     return {l,r,step};
   }
   function statDetails(k,a){
     const {name,field,color}=meta[k],count=a.counts[field];
+    const mark=k==="overnight-hrv"?hrvRange.status(a,a.means.hrv):null;
     return '<div class="readingLabel">'+swatch(color,name)+'</div>'+
       '<div class="heroValue">'+formatted(k,a[field])+'</div>'+
-      metric('<span class="trendKey">7-day average</span>','<span class="trendValue">'+formatted(k,a.means[field],true)+'</span>')+
+      metric('<span class="trendKey" style="--trend:'+(mark?.color||COLORS.trend)+'">7-day average</span>','<span class="trendValue" style="color:'+(mark?.color||"#ff9b46")+'">'+formatted(k,a.means[field],true)+'</span>')+
+      (mark?metric("Garmin range",hrvRange.bounds(a))+'<div class="rangeFlag" style="color:'+mark.color+'">'+mark.label+'</div>':"")+
       '<div class="coverage">'+count+(count===1?" day":" days")+" recorded · "+dateLabel(a.day-6)+" – "+dateLabel(a.day)+"</div>";
   }
   function extra(k,a){
@@ -243,7 +247,7 @@ const daily=(()=>{
     if(k==="overnight-hrv"||k==="resting-hr"){
       const status={BALANCED:"Balanced",UNBALANCED:"Unbalanced",LOW:"Low",POOR:"Poor"};
       html+=metric("HRV status",status[a.status]||"—")+
-        metric("Garmin baseline",a.low&&a.high?a.low+"–"+a.high+" ms":"—")+
+        (k==="resting-hr"?metric("Garmin baseline",hrvRange.bounds(a)):"")+
         (k==="overnight-hrv"?metric("Resting heart rate",formatted("resting-hr",a.rest)):metric("Overnight HRV",formatted("overnight-hrv",a.hrv)))+
         metric("Time asleep",duration(a.sleep))+link("hrv","Open HRV status");
     }else if(k==="training-load"||trainingDays.includes(k)){
@@ -267,7 +271,8 @@ const daily=(()=>{
     const first=pair?choice("first","Upper chart",options,"overnight-hrv"):k;
     const other=pair?choice("second","Lower chart",options.filter(([id])=>id!==first),first==="training-load"?"overnight-hrv":"training-load"):null;
     const mode=choice("display","Chart display",[["both","Daily + 7-day average"],["daily","Daily only"],["mean","7-day average only"]]);
-    const band=!pair&&first==="overnight-hrv"&&mode!=="mean"&&choice("baseline","Garmin baseline",[["show","Show baseline"],["hide","Hide baseline"]])==="show";
+    const hasHRV=[first,other].includes("overnight-hrv");
+    const band=hasHRV&&(pair||choice("baseline","Garmin baseline",[["show","Show baseline"],["hide","Hide baseline"]])==="show");
     const {field,name,icon:ic}=meta[first];
     const recorded=items.filter(r=>valid(r[field])),values=recorded.map(r=>r[field]);
     const f=v=>formatted(first,v);
@@ -277,10 +282,12 @@ const daily=(()=>{
       return [[icon,"Avg. "+name.toLowerCase(),formatted(id,average(items,field),true)],["calendar",name+" days",items.filter(r=>valid(r[field])).length]];
     }):[[ic,"Period average",formatted(k,mean(values),true)],["up","Highest",f(Math.max(...values))],
         ["down","Lowest",f(Math.min(...values))],["calendar","Recorded days",recorded.length+" / "+items.length]];
-    const firstKey=mode==="mean"?"":legend(first,band);
+    const rawLegend=legend(first,items,mode!=="mean")+(pair?legend(other,items,mode!=="mean"):"");
+    const lineLegend=mode==="daily"?"":(hasHRV?hrvRange.legend(items,"HRV 7-day average"):"")+
+      (!hasHRV||pair?trendKey:"");
     return {items,initial:recorded.at(-1),stats,caption:"Selected day",
       count:pair?items.length+" days":recorded.length+" readings",
-      legend:firstKey+(pair&&mode!=="mean"?legend(other,false):"")+(mode!=="daily"?trendKey:""),
+      legend:rawLegend+(band?swatch(hrvRange.colors.boundary,"Garmin baseline"):"")+lineLegend,
       hint:"Select a date or use the arrow keys. "+(mode!=="daily"?"The average uses available readings from that day and the six days before it.":"Gaps indicate missing readings."),
       height:()=>pair?580:425,
       detail:r=>statDetails(first,r)+(pair?"<hr>"+statDetails(other,r)+
@@ -289,7 +296,7 @@ const daily=(()=>{
       paint(g){
         const common={mode,band,tips,heading:pair};
         plot(g,first,items,state.focus,{...common,bottom:pair?g.h/2:g.h});
-        if(pair)plot(g,other,items,state.focus,{...common,band:false,top:g.h/2});
+        if(pair)plot(g,other,items,state.focus,{...common,top:g.h/2});
       }
     };
   }

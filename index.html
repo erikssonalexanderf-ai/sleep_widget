@@ -10,14 +10,15 @@
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="atlas.css?v=4">
   <link rel="stylesheet" href="training.css?v=7">
-  <link rel="stylesheet" href="dashboard.css?v=7">
+  <link rel="stylesheet" href="dashboard.css?v=8">
   <script defer src="data.js?v=6"></script>
   <script defer src="training.js?v=6"></script>
   <script defer src="charts.js?v=5"></script>
   <script defer src="landscape.js?v=6"></script>
-  <script defer src="daily.js?v=7"></script>
-  <script defer src="training-views.js?v=7"></script>
-  <script defer src="dashboard.js?v=7"></script>
+  <script defer src="hrv-range.js?v=8"></script>
+  <script defer src="daily.js?v=8"></script>
+  <script defer src="training-views.js?v=8"></script>
+  <script defer src="dashboard.js?v=8"></script>
   <script defer src="atlas.js?v=7"></script>
 </head>
 <body>
@@ -70,7 +71,7 @@
             <button class="icon" id="nextDate" data-icon="right" aria-label="Next date"></button>
           </div>
           <span id="boardPeriod"></span>
-          <span class="trendKey">7-day average</span>
+          <select id="jumpChart" aria-label="Jump to a dashboard chart"></select>
         </div>
         <div id="boardCards"></div>
       </section>
@@ -128,6 +129,7 @@
       </div>
     </form>
   </dialog>
+  <dialog id="expandedChart" aria-label="Expanded chart"></dialog>
   <dialog id="needDialog" aria-labelledby="needTitle">
     <form id="needForm">
       <h2 id="needTitle">Adjust sleep need</h2>

@@ -495,7 +495,8 @@ const training=(()=>{
     };
     const full=counts(items);
     const loadMax=Math.max(1,...items.map(a=>a.load||0));
-    const tip=r=>long(r.day)+" · "+statusName[r.status||"NONE"]+"\nHRV "+fixed(r.hrv,0," ms")+" · Load "+fixed(r.load);
+    const tip=r=>long(r.day)+" · "+statusName[r.status||"NONE"]+"\nHRV "+fixed(r.hrv,0," ms")+" · Load "+fixed(r.load)+
+      (trend?"\nGarmin 7-day average "+fixed(r.week,0," ms")+" · "+hrvRange.status(r,r.week).label+"\nGarmin range "+hrvRange.bounds(r):"");
     const layout=w=>{
       const half=w<535;
       const step=Math.min(28,(w-(half?57:110))/(half?16:31));
@@ -503,13 +504,14 @@ const training=(()=>{
       return {half,step,band};
     };
     return {items,caption:"Selected date",count:full.marked+" status days",initial:items.findLast(r=>r.hrv),
-      legend:(trend?swatch(aqua,"Nightly HRV")+keyLine("Garmin 7-day average")+swatch("#514d88","Personal baseline"):Object.keys(statusColor).filter(k=>k!=="POOR"||items.some(a=>a.status===k)).map(k=>swatch(statusColor[k],statusName[k])).join(""))+(overlay?swatch(trend?purple:"#fff","Daily load"):""),
+      legend:(trend?swatch(hrvRange.colors.raw,"Nightly HRV")+swatch(hrvRange.colors.boundary,"Garmin range")+hrvRange.legend(items,"Garmin 7-day average"):Object.keys(statusColor).filter(k=>k!=="POOR"||items.some(a=>a.status===k)).map(k=>swatch(statusColor[k],statusName[k])).join(""))+(overlay?swatch(trend?purple:"#fff","Daily load"):""),
       hint:trend?"Shading shows Garmin’s balanced range. Gaps indicate missing measurements.":"Rows show calendar months. Percentages use days with a status."+(overlay?" Larger white dots indicate higher training load.":""),
       height:w=>trend?390:Math.max(345,months.length*layout(w).band+52),
       stats:[["hrv","Balanced",full.share],["calendar","Balanced days",full.balanced],["stages","Longest streak",full.record+" days"],["recovery","Avg. HRV",fixed(average(items,"hrv"),0," ms")]],
       detail:r=>{
         const month=counts(monthly.get(r.date.slice(0,7)));
-        return hero(fixed(r.hrv,0," ms"),swatch(statusColor[r.status||"NONE"],statusName[r.status||"NONE"]))+metric("7-day average",fixed(r.week,0," ms"))+
+        const mark=hrvRange.status(r,r.week);
+        return hero(fixed(r.hrv,0," ms"),swatch(statusColor[r.status||"NONE"],statusName[r.status||"NONE"]))+metric("7-day average",'<span style="color:'+mark.color+'">'+fixed(r.week,0," ms")+'</span>')+
           metric("Baseline",r.low&&r.high?r.low+"–"+r.high+" ms":"—")+metric("Training load",fixed(r.load))+
           "<hr>"+eyebrow(new Date(r.day*DAY).toLocaleString("en-US",{timeZone:"UTC",month:"long",year:"numeric"}))+metric("Balanced",month.share)+bar(statusColor.BALANCED,100*month.balanced/month.marked)+
           metric("Balanced days",month.balanced+" / "+month.marked)+metric("Longest streak",month.record+" days")+lineLink("overnight-hrv","Open overnight HRV",r.day)+lineLink("recovery","Compare metrics",r.day)+dayLinks(r);
@@ -522,17 +524,17 @@ const training=(()=>{
           const y=grid(g,t,b,l,r,0,high,5,num);
           g.text("HRV · ms",l,12,aqua,"left",11);
           if(overlay)g.text("Training load · 0–"+num(loadMax),l,b+18,purple,"left",10);
+          hrvRange.drawBand(g,items,i=>x(items[i]),y,dx);
           items.forEach((a,i)=>{
-            if(a.low&&a.high)g.rect(x(a)-dx/2,y(a.high),dx+.25,y(a.low)-y(a.high),"#766acc52");
             if(overlay&&a.load)g.rect(x(a)-dx*.42,h-32-a.load/loadMax*32,Math.max(.6,dx*.84),a.load/loadMax*32,purple+"ad");
             g.hit(l+i*dx,t,dx,h-t-30,a,tip(a));
           });
-          for(const [k,col] of [["hrv",aqua],["week",orange]]){
-            path(g,items,x,p=>valid(p[k])?y(p[k]):null,col,k==="week"?2.4:1.3);
-            for(const p of items)if(valid(p[k]))g.dot(x(p),y(p[k]),dx<4?.85:2,col);
-          }
+          path(g,items,x,p=>valid(p.hrv)?y(p.hrv):null,hrvRange.colors.raw,1.3);
+          for(const p of items)if(valid(p.hrv))g.dot(x(p),y(p.hrv),dx<4?.85:2,hrvRange.colors.raw);
+          hrvRange.drawMean(g,items,i=>x(items[i]),y,dx,r=>r.week,2.8);
           g.line(x(state.focus),t,x(state.focus),b,"#fff9");
           if(state.focus.hrv)pin(g,x(state.focus),y(state.focus.hrv));
+          if(valid(state.focus.week))pin(g,x(state.focus),y(state.focus.week),hrvRange.status(state.focus,state.focus.week).color);
           axis(g,l,r,h-13,n,i=>axisDate(from+i,n));return;
         }
         const {half,step,band}=layout(w);
@@ -604,5 +606,11 @@ const training=(()=>{
         axis(g,l,right,h-14,n+1,i=>clock(i*1440/n));
       }};
   }
-  return {views,icons,group,load,bounds,prepare,detail,paint,height,step,copy};
+  function timeParts(acts){
+    const totals=new Map();
+    for(const a of acts)totals.set(a.sport,(totals.get(a.sport)||0)+a.sec/60);
+    return (sports||[]).filter(k=>totals.has(k)).map(k=>[totals.get(k),colors[k]]);
+  }
+  const timeLegend=days=>sports?sportKey(days.flatMap(a=>a.acts)):"";
+  return {views,icons,group,load,bounds,prepare,detail,paint,height,step,copy,timeParts,timeLegend};
 })();

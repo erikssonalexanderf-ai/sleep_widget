@@ -1,10 +1,17 @@
 "use strict";
 const dashboard=(()=>{
   const storageKey="garminAtlas.dashboard.v1";
-  const defaults=["overnight-hrv","sleep-duration","training-load","resting-hr","sleep-score","battery-gain"];
-  const list=()=>defaults.map(id=>({id,wide:false}));
+  const featured=["sleep-duration","overnight-hrv","training-time"];
+  const defaults=[...featured,"training-load","resting-hr","sleep-score","battery-gain",
+    "distance","ascent","deep-sleep","rem-sleep","light-sleep","awake-time","sleep-stress","sessions"];
+  const list=()=>defaults.map(id=>({id,wide:featured.includes(id)}));
+  function upgrade(cards){
+    const selected=cards.filter(c=>!featured.includes(c.id));
+    const order=new Set(selected.map(c=>c.id));
+    return [...list().slice(0,3),...selected,...list().slice(3).filter(c=>!order.has(c.id))];
+  }
   function restore(){
-    const prefs={cards:list(),home:false,range:"30"};
+    const prefs={layoutVersion:2,cards:list(),home:false,range:"30"};
     try{
       const saved=JSON.parse(localStorage.getItem(storageKey));
       if(!saved)return prefs;
@@ -16,7 +23,9 @@ const dashboard=(()=>{
           }
         }
       }
-      if(cards.length)prefs.cards=cards;
+      // Older layouts gain the three lead charts and keep their custom
+      // order below them. Later edits, including removals, take precedence.
+      if(cards.length)prefs.cards=saved.layoutVersion===2?cards:upgrade(cards);
       prefs.home=saved.home===true;
       if(["7","14","30","56","90","180","365","18m","2y","all"].includes(saved.range))prefs.range=saved.range;
     }catch{}
@@ -35,7 +44,7 @@ const dashboard=(()=>{
     }
     if(cards.length){prefs.cards=cards;previewLayout=true}
   }
-  let draft=[],items=[],cards=[],selected,preview,frame,observer,active=false;
+  let draft=[],items=[],cards=[],selected,preview,frame,observer,visibility,expanded,active=false;
   function save(){
     if(previewLayout&&location.protocol!=="file:"){
       const url=new URL(location.href);url.searchParams.delete("charts");
@@ -61,7 +70,7 @@ const dashboard=(()=>{
     el.title=last?"Keep at least one chart on your dashboard":added?"Remove this chart from the dashboard":"Add this chart to the dashboard";
     el.onclick=()=>{
       if(added)prefs.cards=prefs.cards.filter(c=>c.id!==id);
-      else prefs.cards.push({id,wide:false});
+      else prefs.cards.push({id,wide:featured.includes(id)});
       save();pin(id);
     };
   }
@@ -70,7 +79,7 @@ const dashboard=(()=>{
   }
   function title(id){
     const {icon:ic,name,color}=daily.meta[id];
-    return '<span class="cardTitle" style="--ink:'+color+'"><span class="cardIcon">'+icon(ic)+'</span>'+name+"</span>";
+    return '<span class="cardTitle" style="--ink:'+color+'"><span class="cardIcon">'+icon(ic)+'</span>'+(id==="training-time"?"Training volume (hours)":name)+"</span>";
   }
   function button(action,id,ic,help,disabled=false,pressed){
     const label=help+" · "+daily.meta[id].name;
@@ -97,7 +106,7 @@ const dashboard=(()=>{
     const {id,op}=button.dataset;
     const i=draft.findIndex(card=>card.id===id);
     let target=op;
-    if(op==="add"){draft.push({id,wide:false});target="remove"}
+    if(op==="add"){draft.push({id,wide:featured.includes(id)});target="remove"}
     else if(op==="remove"){draft.splice(i,1);target="add"}
     else if(op==="wide")draft[i].wide=!draft[i].wide;
     else{
@@ -112,6 +121,27 @@ const dashboard=(()=>{
       next.focus({preventScroll:true});
       if(op!=="add"&&op!=="remove")next.scrollIntoView({block:"nearest"});
     }
+  }
+  function expand(card){
+    const dialog=$("expandedChart"),{root,toggle}=card;
+    const spacer=document.createElement("div");
+    spacer.className=root.className;
+    spacer.style.height=root.offsetHeight+"px";
+    root.replaceWith(spacer);
+    expanded={card,spacer};
+    dialog.append(root);dialog.showModal();
+    toggle.innerHTML=icon("close");
+    toggle.title="Close full screen";toggle.setAttribute("aria-label",toggle.title);
+    toggle.focus({preventScroll:true});schedule();
+  }
+  function collapse(){
+    if(!expanded)return;
+    const {card:{root,toggle},spacer}=expanded;
+    expanded=null;
+    $("expandedChart").close();spacer.replaceWith(root);
+    toggle.innerHTML=icon("wide");
+    toggle.title="Full screen";toggle.setAttribute("aria-label",toggle.title);
+    toggle.focus({preventScroll:true});schedule();
   }
   function init(){
     const dialog=$("layoutDialog");
@@ -138,12 +168,32 @@ const dashboard=(()=>{
     $("boardDate").onclick=e=>{
       try{e.target.showPicker()}catch{}
     };
+    $("expandedChart").oncancel=e=>{e.preventDefault();collapse()};
+    $("jumpChart").onchange=e=>{
+      const target=cards.find(card=>card.id===e.target.value);
+      e.target.value="";
+      if(!target)return;
+      preview=null;choose(selected.day);
+      target.root.scrollIntoView({block:"start"});
+      target.canvas.focus({preventScroll:true});
+    };
     observer=new ResizeObserver(()=>schedule());
+    if("IntersectionObserver" in window){
+      visibility=new IntersectionObserver(entries=>{
+        let entered=false;
+        for(const entry of entries){
+          const card=cards.find(c=>c.canvas===entry.target);if(!card)continue;
+          card.near=entry.isIntersecting;
+          if(card.near)entered=true;
+        }
+        if(entered)schedule();
+      },{rootMargin:"300px 0px"});
+    }
     document.querySelector(".brand").href=prefs.home?"#dashboard":"#stages";
   }
   function hide(){
     active=false;
-    observer?.disconnect();
+    collapse();observer?.disconnect();visibility?.disconnect();
     cancelAnimationFrame(frame);frame=null;
     $("boardCards").replaceChildren();cards=[];
     if($("layoutDialog").open)$("layoutDialog").close();
@@ -174,10 +224,23 @@ const dashboard=(()=>{
       root.querySelector(".todayValue").textContent=value;
       root.querySelector(".meanValue").textContent=avg;
       root.querySelector(".readout").title=daily.tip(id,focus);
-      const txt=name+" · "+daily.dayText(focus.day)+" · "+value+" · 7-day average "+avg;
+      let txt=name+" · "+daily.dayText(focus.day)+" · "+value+" · 7-day average "+avg;
+      if(id==="overnight-hrv"){
+        const mark=hrvRange.status(focus,focus.means.hrv);
+        root.style.setProperty("--trend",mark.color);
+        root.querySelector(".rangeFlag").textContent=mark.label;
+        const bounds=hrvRange.has(focus);
+        root.querySelector(".lowerBound").textContent=bounds?focus.low+" ms":"—";
+        root.querySelector(".upperBound").textContent=bounds?focus.high+" ms":"—";
+        txt+=" · Garmin range "+hrvRange.bounds(focus)+" · "+mark.label;
+      }
       canvas.setAttribute("aria-label",txt+". Use the arrow keys to select a date.");
+      // Defer offscreen repaints while scrubbing long histories.
+      if(card.plot&&card.near===false&&expanded?.card!==card&&canvas.clientWidth===card.width&&canvas.clientHeight===card.height)continue;
+      card.width=canvas.clientWidth;card.height=canvas.clientHeight;
       const g=canvasKit(canvas);
-      card.plot=daily.plot(g,id,items,focus,{compact:true,band:false});
+      const compact=!(g.w>=800&&g.h>=300);
+      card.plot=daily.plot(g,id,items,focus,{compact,interactive:false});
     }
   }
   function choose(day){
@@ -188,13 +251,22 @@ const dashboard=(()=>{
     const root=document.createElement("article"),meta=daily.meta[id];
     root.className="dashCard"+(wide?" wideCard":"");
     root.dataset.chart=id;
-    const stageKey=meta.type==="stages"?'<div class="stageKey">'+daily.legend(id)+'</div>':"";
-    root.innerHTML='<a class="cardHeading" href="#'+id+'" aria-label="Open '+meta.name+' chart">'+
-      title(id)+'<span class="asOf"></span>'+icon("external")+'</a>'+
-      '<div class="readout"><strong class="todayValue"></strong><div class="meanReadout"><span class="trendKey">7-day avg</span><b class="meanValue"></b></div></div>'+
-      '<div class="cardPlot"><canvas tabindex="0"></canvas></div>'+stageKey;
-    const canvas=root.querySelector("canvas");
-    const card={id,root,canvas};
+    const isHRV=id==="overnight-hrv",hours=id==="training-time";
+    const key=isHRV?swatch(hrvRange.colors.raw,"Nightly HRV")+swatch(hrvRange.colors.boundary,"Garmin range")+hrvRange.legend(items):
+      meta.type==="stages"||hours?daily.legend(id,items):"";
+    const range=isHRV?'<span class="rangeBounds"><span>Lower <b class="lowerBound"></b></span><span>Upper <b class="upperBound"></b></span></span>':"";
+    const times=hours?items.map(r=>r.minutes).filter(valid):[];
+    const total=hours&&times.length?'<span class="periodHours">Period total <b>'+daily.formatted(id,times.reduce((v,n)=>v+n,0))+'</b></span>':"";
+    root.innerHTML='<div class="cardTop"><a class="cardHeading" href="#'+id+'" aria-label="Open '+meta.name+' chart">'+
+      title(id)+icon("external")+'</a><span class="asOf"></span>'+
+      '<button type="button" class="icon maximize" aria-label="Full screen" title="Full screen">'+icon("wide")+'</button></div>'+
+      '<div class="readout"><strong class="todayValue"></strong>'+range+total+
+      '<div class="meanReadout"><span class="trendKey">7-day avg</span><b class="meanValue"></b>'+
+      (isHRV?'<span class="rangeFlag"></span>':"")+'</div></div>'+
+      '<div class="cardPlot"><canvas tabindex="0"></canvas></div>'+(key?'<div class="stageKey">'+key+'</div>':"");
+    const canvas=root.querySelector("canvas"),toggle=root.querySelector(".maximize");
+    const card={id,root,canvas,toggle};
+    toggle.onclick=()=>expanded?collapse():expand(card);
     root.querySelector("a").onclick=()=>{state.linkedDay=selected.day};
     const at=e=>{
       const {l,step}=card.plot;
@@ -215,7 +287,7 @@ const dashboard=(()=>{
     return card;
   }
   function show(start,end){
-    active=true;observer.disconnect();
+    active=true;collapse();observer.disconnect();visibility?.disconnect();
     items=daily.range(start,end);
     selected=items.find(a=>a.day===state.linkedDay)||items.at(-1);
     delete state.linkedDay;preview=null;
@@ -235,7 +307,8 @@ const dashboard=(()=>{
     }
     unpaired?.root.classList.add("fillRow");
     $("boardCards").replaceChildren(...cards.map(c=>c.root));
-    cards.forEach(c=>observer.observe(c.canvas));redraw();
+    $("jumpChart").innerHTML='<option value="">Jump to chart</option>'+cards.map(c=>'<option value="'+c.id+'">'+daily.meta[c.id].name+'</option>').join("");
+    cards.forEach(c=>{observer.observe(c.canvas);visibility?.observe(c.canvas)});redraw();
   }
   return {init,navigate,show,pinControl,saveRange,copy,home:()=>prefs.home,range:()=>prefs.range};
 })();
