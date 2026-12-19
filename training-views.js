@@ -15,6 +15,7 @@ const training=(()=>{
   };
   const group=k=>daily.sleepDays.includes(k)?"Sleep":daily.trainingDays.includes(k)?"Training":daily.is(k)?"Recovery":["hrv","recovery","battery"].includes(k)?"Recovery":["records","efficiency","mechanics"].includes(k)?"Running":"Training";
   const icons={
+    flag:"M5 21V4c5-4 9 4 15 0v10c-6 4-10-4-15 0",
     volume:"M3 20h18M5 16v-5m5 5V5m5 11V9m5 7V3",zones:"M3 17h18M4 13h14M5 9h10M6 5h6",
     terrain:"m3 7 9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7 5l9 5",
     effect:"M12 3v18M3 12h18M17 5a2 2 0 1 0 .1 0M6 15a2 2 0 1 0 .1 0",
@@ -141,6 +142,8 @@ const training=(()=>{
     const i=state.rows.indexOf(r);
     const btn=(delta,ic,name)=>'<button class="icon" aria-label="'+name+'" data-step="'+delta+'" '+(state.rows[i+delta]?"":"disabled")+'>'+icon(ic)+'</button>';
     el.innerHTML='<div class="nightHeading">'+eyebrow(model.caption||"Selected session")+'<div class="pairs">'+btn(-1,"left","Previous selection")+btn(1,"right","Next selection")+"</div></div><h2>"+(model.heading?model.heading(r):long(r.day))+"</h2>"+model.detail(r,i);
+    const flag=el.querySelector("#flagTime");
+    if(flag)flag.onclick=()=>model.toggleFlag(r);
     el.querySelectorAll("[data-step]").forEach(button=>button.onclick=()=>{
       const n=button.dataset.step;step(+n);el.querySelector('[data-step="'+n+'"]')?.focus();
     });
@@ -401,30 +404,80 @@ const training=(()=>{
         }
       }};
   }
+  // Split flags stay in this browser. Neither display order nor rounded
+  // times are stable identifiers when a Garmin refresh adds earlier runs.
+  const flagStore="garminAtlas.splitFlags.v1";
+  let preferredSplit=null;
+  function readFlags(){
+    try{
+      const saved=JSON.parse(localStorage.getItem(flagStore)||"[]");
+      return new Set(Array.isArray(saved)?saved.filter(v=>typeof v==="string"):[]);
+    }catch{return new Set()}
+  }
   function records(){
     const dist={s1000:"1 km",s1609:"1 mile",s5000:"5 km",s10000:"10 km",s21098:"Half marathon"};
     const k=choice("split","Split distance",choices(dist),"s5000"),m=Number(k.slice(1));
     const raw=choice("quality","Split filter",[["clean","Check splits"],["all","All Garmin splits"]])==="all";
-    const flagged=r=>r[k]<.12*m||r.meters<m*.99;
+    const key=r=>[r.date,r.minute,r.sport,k,r[k]].join("|");
+    const saved=readFlags(),manual=r=>saved.has(key(r));
+    const automatic=r=>r[k]<.12*m||r.meters<m*.99;
+    const flagged=r=>automatic(r)||manual(r);
     const source=sessions.filter(r=>r.run&&r[k]>0&&r.day<=to);
     const flags=source.filter(r=>r.day>=from&&flagged(r)).length;
-    const history=source.filter(r=>raw||!flagged(r));
+    // Show flagged points for review without counting them as bests.
+    const history=source.filter(r=>!flagged(r));
     const best=arr=>high(arr,r=>-r[k]);
     const prior=best(history.filter(r=>r.day<from));
     let record=prior?.[k]??Infinity;
-    const items=history.filter(r=>r.day>=from).map(a=>{
-      const pb=a[k]<record;record=Math.min(record,a[k]);
-      return {...a,pb,record,month:best(history.filter(r=>r.day<=a.day&&r.day>a.day-30))?.[k]};
+    const items=(raw?source:history).filter(r=>r.day>=from).map(a=>{
+      const pb=!flagged(a)&&a[k]<record;
+      if(pb)record=a[k];
+      return {...a,pb,record:valid(record)?record:null,month:best(history.filter(r=>r.day<=a.day&&r.day>a.day-30))?.[k]};
     });
-    const fastest=best(items);
+    const fastest=best(items.filter(r=>!flagged(r)));
+    const review=raw?items.findLast(manual):null;
+    const initial=items.find(r=>key(r)===preferredSplit)??review??fastest;
+    preferredSplit=null;
     const series=days(from,to,d=>({day:d,value:best(history.filter(r=>r.day<=d&&r.day>d-30))?.[k]}));
-    const msg="Flags splits under 2:00/km or workouts shorter than 99% of the split distance.";
-    return {items,initial:fastest,count:items.length+" splits",caption:"Selected run",
-      empty:"No matching "+dist[k]+" splits. Choose a different distance or range.",
+    function toggleFlag(r,adding=!manual(r)){
+      const id=key(r),next=readFlags();
+      if(adding)next.add(id);else next.delete(id);
+      try{
+        localStorage.setItem(flagStore,JSON.stringify([...next]));
+      }catch{
+        $("status").textContent="Couldn’t save this flag. Allow storage for this site and try again.";
+        return;
+      }
+      preferredSplit=id;
+      updatePeriod();
+      const message=dist[k]+" · "+time(r[k])+(adding?" flagged":" restored");
+      $("status").textContent=message+" in this browser.";
+      if(adding&&!raw){
+        const notice=document.createElement("div");
+        notice.className="flagNotice";
+        notice.innerHTML='<span role="status">'+message+'</span><button type="button">Undo</button>';
+        const undo=notice.querySelector("button");
+        undo.onclick=()=>toggleFlag(r,false);
+        $("detail").prepend(notice);
+        undo.focus({preventScroll:true});
+      }else $("flagTime")?.focus({preventScroll:true});
+    }
+    function splitHeading(r){
+      const marked=manual(r);
+      const label=marked?"Flagged by you":automatic(r)?"Auto-flagged":r.pb?"New best":"Fastest split";
+      const action=marked?"Unflag":"Flag time";
+      const help=marked?"Include this time in your bests again":"Exclude this split from your bests in this browser";
+      const button=automatic(r)&&!marked?"":'<button id="flagTime" type="button" aria-pressed="'+marked+'" title="'+help+'">'+icon("flag")+action+'</button>';
+      return '<div class="splitReading"><div class="heroValue">'+time(r[k])+'</div>'+button+'</div>'+
+        '<div class="unit">'+dist[k]+' · '+label+(automatic(r)?'<br>'+(r[k]<.12*m?"Faster than 2:00/km":"Run shorter than 99% of split distance"):"")+'</div>';
+    }
+    const msg=raw?"Flagged times don’t count toward bests.":"Choose All Garmin splits to review flags.";
+    return {items,initial,toggleFlag,count:items.length+" splits",caption:"Selected run",
+      empty:flags&&!raw?"All "+dist[k]+" splits in this range are flagged. Choose All Garmin splits to review them.":"No matching "+dist[k]+" splits. Choose a different distance or range.",
       legend:swatch(blue,"Run split")+keyLine("Best to date")+swatch(aqua,"30-day best")+(raw?swatch(pink,"Flagged"):""),
-      hint:"Faster times are higher. Log time scale. "+flags+(raw?" flagged. ":" excluded. ")+msg,
+      hint:"Faster times are higher. Log time scale. "+(flags?flags+(raw?" flagged. ":" excluded. ")+msg:"Flag a time to exclude it from your bests in this browser."),
       stats:[["records","Period best",time(fastest?.[k])],["volume","New bests",items.filter(r=>r.pb).length],["clock","Best to date",time(record)],["calendar","Recorded splits",items.length]],
-      detail:r=>hero(time(r[k]),dist[k]+" · "+(flagged(r)?"Flagged split":r.pb?"New best":"Fastest split"))+metric("Split pace",time(r[k]*1000/m)+" /km")+metric("Best by then",time(r.record))+metric("30-day best",time(r.month))+"<hr>"+sessionDetail(r)+sessionLinks(r),
+      detail:r=>splitHeading(r)+metric("Split pace",time(r[k]*1000/m)+" /km")+metric("Best by then",time(r.record))+metric("30-day best",time(r.month))+"<hr>"+sessionDetail(r)+sessionLinks(r),
       paint(g){
         const {w,h}=g,l=64,r=w-16,t=25,b=h-34,x=o=>l+(r-l)*(o.day-from+.5)/(to-from+1);
         const vals=[...items.map(a=>a[k]),...series.map(a=>a.value),record].filter(valid);
@@ -443,7 +496,7 @@ const training=(()=>{
           g.hits.push({row:a,dist,test:(p,q)=>dist(p,q)<10,tip:long(a.day)+" · "+time(a[k])+(flagged(a)?" · Flagged":a.pb?" · New best":"")});
         }
         if(prev)g.line(px,y(prev),r,y(prev),orange,2.5);
-        pin(g,x(state.focus),y(state.focus[k]));
+        pin(g,x(state.focus),y(state.focus[k]),flagged(state.focus)?pink:"#fff");
       }};
   }
   const measures={cadence:["Cadence","spm"],stride:["Stride length","cm"],contact:["Ground contact","ms"],oscillation:["Vertical oscillation","cm"],ratio:["Vertical ratio","%"],power:["Running power","W"],gap:["Adjusted pace","/km"]};
