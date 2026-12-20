@@ -1,0 +1,35 @@
+.shell{width:min(94%,1000px)}
+.bar .brand{color:var(--text);font-size:19px}
+.builder{display:grid;grid-template-columns:minmax(300px,0.93fr) minmax(370px,1.07fr);gap:18px;align-items:start}
+.controls,.setup{display:grid;gap:16px;min-width:0}
+.choices,.buttons{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.buttons button{min-height:44px}
+.controls p,.setup p,#empty{color:var(--muted);font-size:13px}
+.setup{grid-column:1/-1;gap:12px}
+.setup ol{margin:0;padding-left:22px;display:grid;gap:7px;color:#cad8ee}
+.setup strong{color:var(--text)}
+.setup a,code,#open,#feedback{color:var(--mint)}
+.setup a{text-decoration:underline}
+code{user-select:all;font-size:14px;background:#1c3142;border-radius:4px;padding:2px 5px}
+#feedback:empty{display:none}
+#code{width:100%;height:135px;font:12px monospace}
+.previewBox{padding:0;overflow:hidden;min-width:0;align-self:stretch;display:flex;flex-direction:column}
+.previewTitle{display:flex;justify-content:space-between;align-items:center;padding:13px 18px;gap:8px}
+#fresh{color:var(--muted);font-size:12px}
+#stage{flex:1;display:grid;place-items:center;padding:24px 14px;background:radial-gradient(ellipse at bottom left,#34698d,transparent 76%),radial-gradient(ellipse at top right,#436478,transparent 68%),#212549}
+#open{display:block;text-align:center;font-size:13px;padding:11px}
+#preview{max-width:100%;height:auto;border-radius:23px;box-shadow:0 10px 25px #06112870}
+button:disabled{opacity:.6;cursor:wait}
+@media(max-width:740px){
+  .shell{width:min(94%,490px)}
+  .builder{grid-template-columns:100%;gap:12px}
+  .controls,.setup{padding:14px;gap:11px}
+  .bar .brand{font-size:16px}
+  .bar{height:55px}
+  .field select{font-size:16px}
+  .buttons,.choices{gap:8px}
+  #stage{padding:14px 10px}
+  .intro{font-size:13px;margin-bottom:14px}
+  .buttons button{padding:6px}
+  #preview{border-radius:20px}
+}
