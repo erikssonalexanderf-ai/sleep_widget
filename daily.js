@@ -272,7 +272,7 @@ const daily=(()=>{
       '<div class="coverage">'+count+(count===1?" day":" days")+" recorded · "+dateLabel(a.day-6)+" – "+dateLabel(a.day)+"</div>";
   }
   function extra(k,a){
-    const link=(id,text)=>'<a href="#'+id+'" data-day="'+a.day+'" class="link">'+text+icon("right")+'</a>';
+    const link=(id,text)=>isWidget?"":'<a href="#'+id+'" data-day="'+a.day+'" class="link">'+text+icon("right")+'</a>';
     let html="<hr>";
     if(k==="overnight-hrv"||k==="resting-hr"){
       const status={BALANCED:"Balanced",UNBALANCED:"Unbalanced",LOW:"Low",POOR:"Poor"};
@@ -281,6 +281,8 @@ const daily=(()=>{
         (k==="overnight-hrv"?metric("Resting heart rate",formatted("resting-hr",a.rest)):metric("Overnight HRV",formatted("overnight-hrv",a.hrv)))+
         metric("Time asleep",duration(a.sleep))+link("hrv","Open HRV status");
     }else if(k==="distance"){
+      if(isWidget)return html+metric("Activities with distance",a.distanceActs.filter(r=>r.meters>0).length)+
+        a.distanceActs.filter(r=>r.meters>0).map(r=>metric(training.label(r.sport),formatted(k,r.meters/1000))).join("");
       const week=range(a.day-6,a.day);
       const breakdown=week.map(r=>{
         const sports=[...new Set(r.distanceActs.filter(x=>x.meters>0).map(x=>training.label(x.sport)))];
@@ -330,7 +332,7 @@ const daily=(()=>{
       legend:rawLegend+(band?swatch(hrvRange.colors.boundary,"Garmin baseline"):"")+lineLegend,
       hint:"Select a date or use the arrow keys. "+([first,other].includes("distance")?"Distance uses seven calendar days, including zero-distance days.":mode!=="daily"?"The average uses available readings from that day and the six days before it.":"Gaps indicate missing readings."),
       height:()=>pair?580:425,
-      detail:r=>statDetails(first,r)+(pair?"<hr>"+statDetails(other,r)+
+      detail:r=>isWidget&&pair?statDetails(first,r)+"<hr>"+statDetails(other,r):statDetails(first,r)+(pair?"<hr>"+statDetails(other,r)+
         "<hr>"+metric("Time asleep",duration(r.sleep))+metric("Sleep score",num(r.score))+
         [first,other].map(id=>'<a class="link" href="#'+id+'" data-day="'+r.day+'">'+meta[id].name+icon("right")+"</a>").join("")+contextLinks(r):extra(first,r)),
       paint(g){

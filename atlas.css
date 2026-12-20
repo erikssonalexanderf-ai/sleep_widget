@@ -38,6 +38,17 @@ h1{font-size:clamp(25px,2.35vw,36px);line-height:1.22;letter-spacing:-1.1px;font
 h1 .tag{font-size:12px;vertical-align:middle;margin-left:10px;padding:4px 9px}
 #subtitle{color:#b3bed6;font-size:14px;margin:8px 0 23px}
 .range{gap:2px}
+#makeWidget{display:inline-flex;align-items:center;justify-content:center;gap:7px;margin-right:auto;border-radius:9px;border:1px solid #354461;background:#19233b;color:#bed5fa;font-weight:550;font-size:13px;white-space:nowrap;padding:7px 11px;min-height:36px}
+#makeWidget svg{stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8;fill:none;width:16px;height:16px}
+#makeWidget:hover{color:#fff;background:#253450}
+@media(max-width:960px){#makeWidget span{display:none}#makeWidget{padding:7px 9px}}
+@media(max-width:600px){
+  main .heading:has(#makeWidget){display:flex;flex-wrap:wrap;gap:8px}
+  .heading #title{margin:0;flex:1;min-width:0}
+  .heading #makeWidget{margin:0}
+  .heading:has(#makeWidget) .range{width:100%;margin-top:2px}
+}
+@media(max-width:370px){.dashboard #customize{padding-inline:6px}.dashboard #customize svg{display:none}.dashboard #title{font-size:20px}}
 .range select{min-width:110px}
 #latest{font-size:12px;margin-left:6px}
 .panel{border:1px solid #2a3149;background:var(--panel);border-radius:19px;overflow:hidden;box-shadow:0 15px 45px #03061127}

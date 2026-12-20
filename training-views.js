@@ -51,7 +51,7 @@ const training=(()=>{
   const days=(a,b,fn)=>Array.from({length:b-a+1},(_,i)=>fn(a+i,i));
   const sumZones=r=>total(r.zones);
   const high=(rows,f)=>rows.reduce((p,r)=>!p||f(r)>f(p)?r:p,null);
-  const lineLink=(key,msg,d)=>'<a class="link" href="#'+key+'" data-day="'+d+'">'+msg+icon("right")+'</a>';
+  const lineLink=(key,msg,d)=>isWidget?"":'<a class="link" href="#'+key+'" data-day="'+d+'">'+msg+icon("right")+'</a>';
   const byDay=(data)=>{
     const map=new Map();
     for(const r of data){if(!map.has(r.day))map.set(r.day,[]);map.get(r.day).push(r)}
@@ -83,7 +83,7 @@ const training=(()=>{
   }
   function choice(id,caption,pairs,fallback){
     const bag=settings[state.key]??={};
-    const raw=bag[id]??(location.hash==="#"+state.key?query.get(id):null);
+    const raw=bag[id]??(isWidget||location.hash==="#"+state.key?query.get(id):null);
     const value=pairs.some(p=>p[0]===raw)?raw:(fallback??pairs[0]?.[0]);
     if(id!=="group"||raw)bag[id]=value;
     options.push({id,html:select("opt-"+id,caption,pairs,value)});
@@ -116,13 +116,14 @@ const training=(()=>{
     query.delete("item");delete state.linkedDay;
     pending=null;query.delete("day");
     $("period").innerHTML=rangeText(a,b)+"<span>"+(model.count??(rows.length+" activities"))+"</span>";
-    $("tools").innerHTML=options.map(o=>o.html).join("");
-    if(model.hasDistance)$("tools").prepend(daily.distanceControl(()=>{
+    const controls=isWidget?options.filter(o=>k==="battery"&&o.id==="day"):options;
+    $("tools").innerHTML=controls.map(o=>o.html).join("");
+    if(!isWidget&&model.hasDistance)$("tools").prepend(daily.distanceControl(()=>{
       state.linkedDay=state.focus?.day;
       updatePeriod();$("tools").querySelector(".distanceSport")?.focus();
     }));
-    if(daily.is(k))dashboard.pinControl(k);
-    for(const {id} of options){
+    if(!isWidget&&daily.is(k))dashboard.pinControl(k);
+    for(const {id} of controls){
       $("opt-"+id).onchange=e=>{
         settings[k][id]=e.target.value;
         if(["unit","color","load","display","second","first","overlay","baseline"].includes(id))pending=state.focus?.day;
@@ -130,6 +131,7 @@ const training=(()=>{
       };
     }
     $("legend").innerHTML=model.legend||"";
+    if(isWidget)return;
     $("hint").textContent=model.hint||"Select a mark or use the arrow keys to see details.";
     $("summary").innerHTML=(model.stats||[]).map(([ic,name,value])=>'<div class="stat"><label>'+icon(ic)+name+'</label><strong>'+value+'</strong></div>').join("");
   }
@@ -291,10 +293,10 @@ const training=(()=>{
       detail:p=>hero(fmt(p.sum),volumeUnits[unit]+" · "+p.acts.length+" sessions")+
         keys.map((s,j)=>p.parts[j]?metric(swatch(colors[s],label(s)),fmt(p.parts[j]))+bar(colors[s],100*p.parts[j]/p.sum):"").join("")+
         (avg?metric("4-week average",fmt(p.trend)):"")+
-        "<hr>"+eyebrow(dateLabel(yearStart)+" – "+dateLabel(to))+metric(iso(to).slice(0,4),fmt(ytd))+
+        (isWidget?"":"<hr>"+eyebrow(dateLabel(yearStart)+" – "+dateLabel(to))+metric(iso(to).slice(0,4),fmt(ytd))+
         metric(iso(start).slice(0,4),stop<sessions[0].day?"—":fmt(prior))+
         (start<sessions[0].day?"<p>History starts "+long(sessions[0].day)+". Earlier dates are unavailable.</p>":prior?metric("Change",fixed((ytd/prior-1)*100,1,"%")):"")+
-        lineLink("recovery","See this period in recovery",p.acts.at(-1)?.day??p.end),
+        lineLink("recovery","See this period in recovery",p.acts.at(-1)?.day??p.end)),
       paint:g=>stacks(g,items,k,keys.map(s=>colors[s]),unit)};
   }
   function zones(){
@@ -409,6 +411,7 @@ const training=(()=>{
   const flagStore="garminAtlas.splitFlags.v1";
   let preferredSplit=null;
   function readFlags(){
+    if(isWidget)return new Set();
     try{
       const saved=JSON.parse(localStorage.getItem(flagStore)||"[]");
       return new Set(Array.isArray(saved)?saved.filter(v=>typeof v==="string"):[]);
@@ -467,7 +470,7 @@ const training=(()=>{
       const label=marked?"Flagged by you":automatic(r)?"Auto-flagged":r.pb?"New best":"Fastest split";
       const action=marked?"Unflag":"Flag time";
       const help=marked?"Include this time in your bests again":"Exclude this split from your bests in this browser";
-      const button=automatic(r)&&!marked?"":'<button id="flagTime" type="button" aria-pressed="'+marked+'" title="'+help+'">'+icon("flag")+action+'</button>';
+      const button=isWidget||automatic(r)&&!marked?"":'<button id="flagTime" type="button" aria-pressed="'+marked+'" title="'+help+'">'+icon("flag")+action+'</button>';
       return '<div class="splitReading"><div class="heroValue">'+time(r[k])+'</div>'+button+'</div>'+
         '<div class="unit">'+dist[k]+' · '+label+(automatic(r)?'<br>'+(r[k]<.12*m?"Faster than 2:00/km":"Run shorter than 99% of split distance"):"")+'</div>';
     }
@@ -573,8 +576,8 @@ const training=(()=>{
         const mark=hrvRange.status(r,r.week);
         return hero(fixed(r.hrv,0," ms"),swatch(statusColor[r.status||"NONE"],statusName[r.status||"NONE"]))+metric("7-day average",'<span style="color:'+mark.color+'">'+fixed(r.week,0," ms")+'</span>')+
           metric("Baseline",r.low&&r.high?r.low+"–"+r.high+" ms":"—")+metric("Training load",fixed(r.load))+
-          "<hr>"+eyebrow(new Date(r.day*DAY).toLocaleString("en-US",{timeZone:"UTC",month:"long",year:"numeric"}))+metric("Balanced",month.share)+bar(statusColor.BALANCED,100*month.balanced/month.marked)+
-          metric("Balanced days",month.balanced+" / "+month.marked)+metric("Longest streak",month.record+" days")+lineLink("overnight-hrv","Open overnight HRV",r.day)+lineLink("recovery","Compare metrics",r.day)+dayLinks(r);
+          (isWidget?"":"<hr>"+eyebrow(new Date(r.day*DAY).toLocaleString("en-US",{timeZone:"UTC",month:"long",year:"numeric"}))+metric("Balanced",month.share)+bar(statusColor.BALANCED,100*month.balanced/month.marked)+
+          metric("Balanced days",month.balanced+" / "+month.marked)+metric("Longest streak",month.record+" days")+lineLink("overnight-hrv","Open overnight HRV",r.day)+lineLink("recovery","Compare metrics",r.day)+dayLinks(r));
       },
       paint(g){
         const {w,h}=g;
@@ -623,7 +626,7 @@ const training=(()=>{
     const available=curves.filter(d=>d>=from&&d<=to).reverse();
     if(!available.length)return {items:[],empty:"Select a range with a recorded Body Battery timeline."};
     const featured=available.find(d=>data.curves[iso(d)][0].filter(valid).length>=90&&rows.some(r=>r.day===d));
-    const key=choice("day","Day",available.map(d=>[iso(d),long(d)]),iso(featured??available[0]));
+    const key=choice("day","Day",available.map(d=>[iso(d),long(d)]),iso(isWidget?available[0]:(featured??available[0])));
     const compare=choice("overlay","Compare Body Battery",[["none","Compare day…"],...curves.slice().reverse().filter(d=>iso(d)!==key).map(d=>[iso(d),long(d)])]);
     const d=dayNumber(key),[battery,stress,heart]=data.curves[key],spans=data.spans[key]||[];
     const acts=sessions.filter(a=>a.day===d),other=data.curves[compare]?.[0];

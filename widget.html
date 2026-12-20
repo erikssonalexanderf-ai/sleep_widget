@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" data-widget>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta http-equiv="Content-Security-Policy" content="base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
+  <meta name="color-scheme" content="dark">
+  <title>Atlas widget</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="atlas.css?v=12">
+  <link rel="stylesheet" href="training.css?v=10">
+  <link rel="stylesheet" href="dashboard.css?v=8">
+  <link rel="stylesheet" href="widget.css?v=12">
+  <script defer src="data.js?v=12"></script>
+  <script defer src="charts.js?v=5"></script>
+  <script defer src="landscape.js?v=6"></script>
+  <script defer src="hrv-range.js?v=8"></script>
+  <script defer src="daily.js?v=12"></script>
+  <script defer src="training-views.js?v=12"></script>
+  <script defer src="atlas.js?v=12"></script>
+  <script defer src="widget.js?v=12"></script>
+</head>
+<body>
+  <div id="loading" role="status">Loading chart…</div>
+  <main id="widget" hidden>
+    <div class="widgetBar">
+      <div class="widgetTitle"><h1 id="title"></h1><span id="period"></span></div>
+      <div class="range">
+        <button id="back" class="icon" data-icon="left" aria-label="Earlier period" title="Earlier period"></button>
+        <select id="range" aria-label="Date range">
+          <option value="7">1 week</option><option value="14">2 weeks</option>
+          <option value="30" selected>1 month</option><option value="56">8 weeks</option>
+          <option value="90">3 months</option><option value="180">6 months</option>
+          <option value="365">1 year</option><option value="18m">18 months</option>
+          <option value="2y">2 years</option><option value="all">All history</option>
+        </select>
+        <button id="forward" class="icon" data-icon="right" aria-label="Later period" title="Later period"></button>
+        <button id="latest" hidden>Latest</button>
+      </div>
+      <div id="tools"></div>
+    </div>
+    <div class="widgetBody">
+      <section class="figure" aria-label="Chart">
+        <div id="legend"></div>
+        <div class="plot">
+          <canvas id="graph" tabindex="0"></canvas>
+          <div id="tip" hidden></div>
+        </div>
+      </section>
+      <aside id="detail" aria-label="Selected date statistics"></aside>
+    </div>
+    <p id="subtitle" hidden></p><span id="hint" hidden></span>
+  </main>
+  <noscript>Enable JavaScript to see the chart.</noscript>
+</body>
+</html>

@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Sleep stages · Garmin Atlas</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="atlas.css?v=4">
+  <link rel="stylesheet" href="atlas.css?v=12">
   <link rel="stylesheet" href="training.css?v=10">
   <link rel="stylesheet" href="dashboard.css?v=8">
   <link rel="stylesheet" href="sync.css?v=11">
@@ -17,10 +17,10 @@
   <script defer src="charts.js?v=5"></script>
   <script defer src="landscape.js?v=6"></script>
   <script defer src="hrv-range.js?v=8"></script>
-  <script defer src="daily.js?v=9"></script>
-  <script defer src="training-views.js?v=10"></script>
+  <script defer src="daily.js?v=12"></script>
+  <script defer src="training-views.js?v=12"></script>
   <script defer src="dashboard.js?v=9"></script>
-  <script defer src="atlas.js?v=11"></script>
+  <script defer src="atlas.js?v=12"></script>
   <script defer src="sync.js?v=11"></script>
 </head>
 <body>
@@ -57,6 +57,7 @@
       <div class="mobileNav"><select id="mobileView" aria-label="Choose graph"></select></div>
       <div class="heading">
         <h1 id="title">Sleep stages</h1>
+        <a id="makeWidget" href="widgets.html" target="_blank" rel="noopener noreferrer" title="Create an iframe widget in a new window" aria-label="Create widget in a new window"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-13-4 16"/></svg><span>Create widget</span></a>
         <button type="button" id="customize" aria-haspopup="dialog" hidden><span data-icon="settings"></span>Customize</button>
         <div class="range">
           <button id="back" class="icon" data-icon="left" aria-label="Earlier period" title="Earlier period"></button>
