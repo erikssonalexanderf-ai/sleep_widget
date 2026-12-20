@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="atlas.css?v=4">
   <link rel="stylesheet" href="training.css?v=10">
   <link rel="stylesheet" href="dashboard.css?v=8">
-  <link rel="stylesheet" href="sync.css?v=9">
+  <link rel="stylesheet" href="sync.css?v=11">
   <script defer src="data.js?v=9"></script>
   <script defer src="training.js?v=9"></script>
   <script defer src="charts.js?v=5"></script>
@@ -20,8 +20,8 @@
   <script defer src="daily.js?v=9"></script>
   <script defer src="training-views.js?v=10"></script>
   <script defer src="dashboard.js?v=9"></script>
-  <script defer src="atlas.js?v=9"></script>
-  <script defer src="sync.js?v=9"></script>
+  <script defer src="atlas.js?v=11"></script>
+  <script defer src="sync.js?v=11"></script>
 </head>
 <body>
   <header>
@@ -34,7 +34,10 @@
         <a href="#overnight-hrv" id="tabRest"><span data-icon="recovery"></span>Recovery</a>
       </div>
       <div class="topActions">
-        <div id="through"></div>
+        <button id="syncStatus" type="button" aria-label="Sync status" aria-haspopup="dialog" aria-controls="syncDetails">
+          <span data-icon="clock"></span>
+          <span class="syncSummary"><span id="syncWhen">Sync status</span><span id="through"></span></span>
+        </button>
         <button type="button" id="syncGarmin" title="Sync and publish from the configured Windows PC"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18a5 5 0 0 1-1-9.9A7 7 0 0 1 18.5 9a4.5 4.5 0 0 1-.5 9M12 12v10m-4-6 4-4 4 4"/></svg>Sync Garmin</button>
         <button class="icon" data-icon="refresh" id="reload" aria-label="Reload published data" title="Reload published data"></button>
 
@@ -158,11 +161,32 @@
       </div>
     </form>
   </dialog>
+  <dialog id="syncDetails" aria-labelledby="syncDetailsTitle">
+    <form method="dialog">
+      <div class="syncHeading">
+        <h2 id="syncDetailsTitle">Sync status</h2>
+        <button class="icon" aria-label="Close sync status" data-icon="close" autofocus></button>
+      </div>
+      <div class="syncHeading"><span>Last successful sync</span><span id="syncMode"></span></div>
+      <strong id="syncTime">Checking…</strong>
+      <p id="syncWarning" role="status" hidden></p>
+      <section id="syncCoverage" hidden>
+        <div class="syncHeading"><h3>Last 7 completed days</h3><span id="syncDates"></span></div>
+        <table aria-label="Daily coverage"><thead id="syncDays"></thead><tbody id="syncRows"></tbody></table>
+        <p id="syncGaps"></p>
+        <p>The timeline checks for heart rate, stress and Body Battery readings. Missing data can mean that a watch hasn’t recorded or uploaded a measurement.</p>
+      </section>
+      <div class="syncHeading">
+        <button class="textButton" id="syncGuide" type="button">How to sync</button>
+        <button id="syncReload" type="button"><span data-icon="refresh"></span>Reload charts</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="instructions">
     <h2>Update Garmin Atlas</h2>
-    <p>Sync your watch with Garmin Connect first. On the configured Windows PC, choose <strong>Sync Garmin</strong>, allow the browser to open Garmin Atlas and confirm <strong>Sync &amp; publish</strong>. Control Center can stay closed.</p>
-    <p>This updates the local sleep and HRV databases and publishes your sleep, workouts and daily measurements to public GitHub Pages. The timeline adds completed days. Leave this tab open to see the charts refresh.</p>
-    <p>If the window doesn’t open, run <strong>Update Garmin Atlas.cmd</strong> in Control_Center. On any device, the refresh icon loads the latest published charts.</p>
+    <p>The configured Windows PC syncs at <strong>8 AM local time</strong> while you’re signed in and online. Windows can catch up after a missed run. This publishes sleep, workout and health charts to public GitHub Pages.</p>
+    <p>To update now, sync your watch with Garmin Connect. On that PC, choose <strong>Sync Garmin</strong>, allow the app to open and confirm <strong>Sync &amp; publish</strong>. Leave the tab open to see the charts refresh. Control Center can stay closed.</p>
+    <p>On any device, the refresh icon loads published charts. If the Windows prompt doesn’t open, run <strong>Update Garmin Atlas.cmd</strong> in Control_Center. To recheck older records, use <strong>Full Garmin Atlas Resync.cmd</strong>.</p>
     <form method="dialog"><button>Got it</button></form>
   </dialog>
 </body>

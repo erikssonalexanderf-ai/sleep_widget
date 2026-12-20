@@ -518,14 +518,6 @@ async function refreshPublished(receipt,signal){
   all=fresh;daily.reset();offset=0;updatePeriod();
   $("status").textContent="Loaded the latest published charts";
 }
-$("reload").onclick=async()=>{
-  if(location.protocol==="file:"){location.reload();return}
-  const btn=$("reload");btn.disabled=true;
-  try{
-    await refreshPublished();
-  }catch(err){$("status").textContent=err.message+". Please try again."}
-  finally{btn.disabled=false}
-};
 training.load(window.atlasData);
 if(all.length){
   dashboard.init();
@@ -534,5 +526,4 @@ if(all.length){
   new ResizeObserver(()=>paint()).observe(graph);
 }else{
   $("subtitle").textContent="Sleep data unavailable. Refresh the page to try again.";
-  $("reload").onclick=()=>location.reload();
 }

@@ -7,6 +7,43 @@
 #syncGarmin svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
 #syncGarmin:hover:not(:disabled){background:#20515b;border-color:#479394}
 #syncGarmin:disabled {opacity:.65;cursor:progress}
+#syncStatus {
+  display:flex;align-items:center;justify-content:center;gap:9px;min-width:32px;
+  background:none;border-color:transparent;padding:4px;color:#bdcbe3;
+  line-height:1.4;text-align:left;white-space:nowrap;--indicator:#98aaca;
+}
+#syncStatus:hover {background:#1a243a;color:#fff}
+#syncStatus[data-health="ok"] {--indicator:#80e1c5}
+#syncStatus[data-health="check"] {--indicator:#ffbf7a}
+#syncStatus>span:first-child {position:relative}
+#syncStatus>span:first-child::after {
+  content:"";position:absolute;bottom:-2px;right:-3px;width:7px;height:7px;
+  border-radius:50%;background:var(--indicator);border:2px solid #0d1020;
+}
+.syncSummary {display:grid;font-size:12px}
+#syncWhen {font-weight:600}
+#through {font-size:11px;color:#9baeca}
+#through::before {display:none}
+#syncDetails {width:418px;max-width:94vw;padding:clamp(16px,4vw,24px);font-size:13px;color:#b7c5df}
+#syncDetails .syncHeading {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#syncDetails form>.syncHeading:first-child {margin-bottom:20px}
+#syncDetails h2 {font-size:21px;font-weight:630;letter-spacing:-.4px;color:#edf3ff}
+#syncDetails h3 {font-size:13px;font-weight:600;color:#edf3ff}
+#syncMode {color:#87decd;font-size:12px}
+#syncTime {display:block;margin-top:4px;font-size:17px;font-weight:600;color:#edf3ff}
+#syncDetails section,#syncDetails .syncHeading:last-child {border-top:1px solid #303b53;margin-top:18px;padding-top:16px}
+#syncDetails p {margin:9px 0 0;color:#aabbd6;font-size:12px;line-height:1.5}
+#syncDetails #syncWarning {color:#ffca93}
+#syncDetails #syncGaps {color:#d7e1f2;font-size:13px}
+#syncDetails table {table-layout:fixed;width:100%;border-spacing:3px;margin:10px 0;font-size:12px}
+#syncDetails th {font-weight:500;padding-block:4px;line-height:1.3}
+#syncDetails tr>:first-child {width:65px;text-align:left}
+#syncDetails td {background:#17333e;border-radius:5px;color:#89e5d1}
+#syncDetails td svg {width:14px;height:14px;margin:auto;stroke-width:2.3}
+#syncDetails td.missing {background:#493135;color:#ffc387}
+#syncDetails #syncReload {display:flex;align-items:center;gap:7px;font-size:13px}
+#syncReload svg {width:15px;height:15px}
+#syncGuide {color:#92e9de}
 #syncPanel[hidden] {display:none}
 .syncBox {
   display:flex;align-items:center;gap:14px;margin:16px 0 0;padding:14px 18px;
@@ -26,7 +63,7 @@
 .kmBreakdown .metric {padding-block:5px;font-size:13px}
 .kmBreakdown .metric span{white-space:normal;line-height:1.35}
 .kmBreakdown .metric b{white-space:nowrap}
-@media(min-width:801px) and (max-width:1160px),(max-width:620px){#through{display:none}}
+@media(min-width:801px) and (max-width:1160px),(max-width:620px){.syncSummary{display:none}}
 @media(min-width:801px) and (max-width:890px){
   .sections a{padding-inline:7px}
   header .top{gap:8px}
@@ -44,4 +81,11 @@
   header .brand{font-size:15px;gap:5px}
   header .brand img{width:28px;height:28px}
   .topActions{gap:2px}
+  #syncDetails table {border-spacing:2px}
+  #syncDetails tr>:first-child {width:56px}
+}
+@media(max-width:350px){
+  #syncStatus,#reload {min-width:28px}
+  #syncStatus {padding-inline:2px}
+  #syncGarmin {padding-inline:6px}
 }
